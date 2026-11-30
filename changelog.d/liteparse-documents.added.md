@@ -1,0 +1,1 @@
+Extract `auto` parses document URLs (`.pdf`, `.docx`, `.pptx`, `.xlsx` and older Office formats) with LiteParse, a local parser that needs no key, before the web chain; what it cannot read goes down the chain as before. LlamaParse is opt-in: `document_parser: "llamaparse"` with `LLAMA_CLOUD_API_KEY`. `document_parser: None` turns the step off.
