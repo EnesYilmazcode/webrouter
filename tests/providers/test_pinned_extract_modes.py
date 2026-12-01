@@ -44,7 +44,8 @@ def build(pin: str, transport: httpx.MockTransport) -> Any:
         client = AsyncNimble(api_key="k", http_client=httpx.AsyncClient(transport=transport))
         return create_extract_provider(pin, async_client=client)
     provider = create_extract_provider(pin, api_key="k", **({"username": "u"} if name == "oxylabs" else {}))
-    provider._async = httpx.AsyncClient(**provider._client_kwargs, transport=transport)
+    http = getattr(provider, "api", provider)
+    http._async = httpx.AsyncClient(**http._client_kwargs, transport=transport)
     return provider
 
 
@@ -94,7 +95,7 @@ def test_a_pin_that_names_another_method_is_refused() -> None:
 async def test_the_urls_one_member_failed_are_retried_in_the_next_members_mode() -> None:
     other = "https://b.example/page"
     answered = {
-        "results": [{"url": URL, "text": "body"}],
+        "results": [{"url": URL, "text": "body " * 20}],
         "statuses": [{"id": URL, "status": "success"}, {"id": other, "status": "error", "error": "blocked"}],
     }
     tavily: list[dict[str, Any]] = []

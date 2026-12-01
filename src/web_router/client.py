@@ -36,6 +36,7 @@ from types import TracebackType
 from typing import Any, Literal
 
 from web_router._benchmark import Stragglers
+from web_router._environment import environment
 from web_router.client_answer import AsyncAnswer, SyncAnswer
 from web_router.client_benchmark import AsyncBenchmark, SyncBenchmark
 from web_router.client_budget import AsyncBudget, SyncBudget
@@ -56,8 +57,8 @@ from web_router.client_vendors import AsyncVendors, DataApiCredentials, SyncVend
 from web_router.client_vendors_compat import renamed_credentials
 from web_router.client_warmup import AsyncWarmup, SyncWarmup
 from web_router.constants import BROWSE_TIMEOUT, DEFAULT_PROVIDER, MSG_SYNC_ROUTER_ASYNC_CLIENT, RESEARCH_TIMEOUT
-from web_router.constants_data_driven import DATA_DRIVEN_ROUTER_NAME
-from web_router.exceptions import ConfigurationError, ProviderNotFoundError
+from web_router.exceptions import ConfigurationError
+from web_router.provider_ids import check_provider_id
 from web_router.providers._pinning import backend_of
 from web_router.providers._runtime import Runtime
 from web_router.providers.answer import AnswerProvider
@@ -81,7 +82,6 @@ from web_router.registry import (
     create_provider,
     create_research_provider,
 )
-from web_router.registry_answer import every_provider_name
 from web_router.routing import Budget, RouterLike, ToolName
 from web_router.routing.router_setup import RouterSetup
 from web_router.routing.submitted import asubmitted, submitted
@@ -108,7 +108,7 @@ class _BaseRouter(RouterSetup, _VendorLookup, _HandleTracking[_HandleT]):
         provider: str | Provider = DEFAULT_PROVIDER,
         *,
         provider_config: dict[str, dict[str, Any]] | None = None,
-        router: RouterLike | str | None = DATA_DRIVEN_ROUTER_NAME,
+        router: RouterLike | str | None = None,
         router_config: Mapping[str, Any] | None = None,
         route_tools: Collection[ToolName] | None = None,
         route_modes: bool | None = None,
@@ -119,32 +119,31 @@ class _BaseRouter(RouterSetup, _VendorLookup, _HandleTracking[_HandleT]):
         max_concurrency: int | None = None,
         hop_timeout: float | Literal[False] | None = None,
         timeout_cooldown: bool = True,
+        use_environment: bool = True,
     ) -> None:
         """
         Args:
             provider: Name of the default provider, e.g. ``"nimble"`` or :attr:`Provider.NIMBLE`; omit it for ``auto``.
-            provider_config: Constructor kwargs per provider, keyed by provider name: ``{"tavily": {"api_key": ...}}``.
-                This is the only place credentials are passed explicitly; everything else comes from the environment.
-            router, route_tools, fail_on_router_error: a router that orders ``auto``'s backends, the tools that
-                ask it (the router's own ``route_tools``, else all five) and if its failure raises (experimental):
-                ``"data-driven"`` unless set (:mod:`web_router.routing.data_driven`), ``None`` for none. A name builds a
-                registered router from ``router_config``, closed with this one (:mod:`web_router.routing.registry`).
-                ``route_modes=True`` shows it a candidate per vendor mode too (the router's own, else no).
-                ``url_policy="public_only"`` refuses private hosts in a plan's or a router's URLs (experimental).
+            provider_config: Explicit backend kwargs by name: ``{"tavily": {"api_key": ...}}``.
+            use_environment: ``False`` takes backend keys/settings only from code; keyless members stay keyless.
+            router, route_tools, fail_on_router_error: An experimental router ordering ``auto``, its tools
+                (the router's own, else all five), and whether its failure raises. Unset, ``plan()``/``run()`` search.
+                ``"data-driven"`` names the built-in table router; other registered names use ``router_config``.
+                Named routers close with this one (:mod:`web_router.routing.registry`).
+                ``route_modes=True`` adds vendor modes (default: router's, else off); ``url_policy="public_only"``
+                refuses private hosts in plan/router URLs (experimental).
             data_api_credentials: for :meth:`call_data_api`, read before the environment; once ``vendor_credentials``.
-            max_concurrency: the most vendor calls this router has in flight at once, across every search,
-                extract and answer it serves (per event loop on the async router); ``None`` caps nothing. A call
-                waits for a slot within its own ``timeout`` -- see :mod:`web_router.providers._runtime`.
-            hop_timeout, timeout_cooldown: an ``auto`` hop's cap (half the time left unless set; ``False`` for none),
-                and a cooldown after timeouts in a row -- see :mod:`web_router.providers._hop`.
+            max_concurrency: Concurrent search/extract/answer vendor calls (per async loop); ``None`` caps nothing.
+                Waiting uses the call's ``timeout`` -- see :mod:`web_router.providers._runtime`.
+            hop_timeout, timeout_cooldown: Hop cap (half time left; ``False`` for none) and repeated-timeout cooldown.
         """
+        self.use_environment = use_environment
         self._runtime = Runtime.capped(max_concurrency, hop_timeout, timeout_cooldown)
         self._init_vendors(renamed_credentials(data_api_credentials, vendor_credentials))
         name = provider_name(provider)
-        # Either registry names a default (a pinned search id by its backend); a method that can't serve it says so.
-        known = every_provider_name()
-        if backend_of(name) not in known:
-            raise ProviderNotFoundError(name, known)
+        # Any registry may name the default, a pin's mode checked here so a typo fails now, not on the first call;
+        # a method that can't serve it says so when used.
+        check_provider_id(name)
         self.default_provider = name
         # Normalized on the way in so a config key matches get_provider's lookup, whatever form it was given in.
         self._config: dict[str, dict[str, Any]] = {
@@ -168,7 +167,8 @@ class _BaseRouter(RouterSetup, _VendorLookup, _HandleTracking[_HandleT]):
         self._providers_lock = threading.Lock()
         # Rows the sync benchmark() gave up on whose calls still run; close() waits for them, never shutting one.
         self._stragglers = Stragglers()
-        self._attach_router(router, route_tools, fail_on_router_error, url_policy, router_config, route_modes)
+        with environment(use_environment):  # a router named here reads its key now, as it is built
+            self._attach_router(router, route_tools, fail_on_router_error, url_policy, router_config, route_modes)
 
     def _config_for(self, key: str) -> dict[str, Any]:
         """Constructor kwargs for one backend: see :func:`~web_router.client_config.config_for`."""
@@ -185,7 +185,7 @@ class _BaseRouter(RouterSetup, _VendorLookup, _HandleTracking[_HandleT]):
             return name
 
         key = provider_name(name) if name is not None else self.default_provider
-        with self._providers_lock:
+        with self._providers_lock, environment(self.use_environment):
             if key not in self._instances:
                 self._instances[key] = create_provider(key, **self._config_for(key))
             return self._instances[key]
@@ -196,49 +196,40 @@ class _BaseRouter(RouterSetup, _VendorLookup, _HandleTracking[_HandleT]):
             return name
 
         key = provider_name(name) if name is not None else backend_of(self.default_provider)  # a pin: its backend
-        with self._providers_lock:
+        with self._providers_lock, environment(self.use_environment):
             if key not in self._extract_instances:
                 self._extract_instances[key] = create_extract_provider(key, **self._config_for(key))
             return self._extract_instances[key]
 
     def get_research_provider(self, name: str | Provider | ResearchProvider | None = None) -> ResearchProvider:
-        """Return the named research provider, constructing and caching it on first use.
-
-        The research counterpart of :meth:`get_provider`, with the same ownership rule.
-        """
+        """The research counterpart of :meth:`get_provider`, with the same caching and ownership rules."""
         if isinstance(name, ResearchProvider):
             return name
 
         key = provider_name(name) if name is not None else backend_of(self.default_provider)
-        with self._providers_lock:
+        with self._providers_lock, environment(self.use_environment):
             if key not in self._research_instances:
                 self._research_instances[key] = create_research_provider(key, **self._config_for(key))
             return self._research_instances[key]
 
     def get_browser_provider(self, name: str | Provider | BrowserProvider | None = None) -> BrowserProvider:
-        """Return the named browser provider, constructing and caching it on first use.
-
-        The browser counterpart of :meth:`get_provider`, with the same ownership rule.
-        """
+        """The browser counterpart of :meth:`get_provider`, with the same caching and ownership rules."""
         if isinstance(name, BrowserProvider):
             return name
 
         key = provider_name(name) if name is not None else backend_of(self.default_provider)
-        with self._providers_lock:
+        with self._providers_lock, environment(self.use_environment):
             if key not in self._browser_instances:
                 self._browser_instances[key] = create_browser_provider(key, **self._config_for(key))
             return self._browser_instances[key]
 
     def get_browse_provider(self, name: str | Provider | BrowseProvider | None = None) -> BrowseProvider:
-        """Return the named browse provider, constructing and caching it on first use.
-
-        The browse counterpart of :meth:`get_provider`, with the same ownership rule.
-        """
+        """The browse counterpart of :meth:`get_provider`, with the same caching and ownership rules."""
         if isinstance(name, BrowseProvider):
             return name
 
         key = provider_name(name) if name is not None else backend_of(self.default_provider)
-        with self._providers_lock:
+        with self._providers_lock, environment(self.use_environment):
             if key not in self._browse_instances:
                 self._browse_instances[key] = create_browse_provider(key, **self._config_for(key))
             return self._browse_instances[key]
@@ -287,7 +278,7 @@ class WebRouter(
         provider: str | Provider = DEFAULT_PROVIDER,
         *,
         provider_config: dict[str, dict[str, Any]] | None = None,
-        router: RouterLike | str | None = DATA_DRIVEN_ROUTER_NAME,
+        router: RouterLike | str | None = None,
         router_config: Mapping[str, Any] | None = None,
         route_tools: Collection[ToolName] | None = None,
         route_modes: bool | None = None,
@@ -298,6 +289,7 @@ class WebRouter(
         max_concurrency: int | None = None,
         hop_timeout: float | Literal[False] | None = None,
         timeout_cooldown: bool = True,
+        use_environment: bool = True,
     ) -> None:
         """
         Raises:
@@ -317,6 +309,7 @@ class WebRouter(
             max_concurrency=max_concurrency,
             hop_timeout=hop_timeout,
             timeout_cooldown=timeout_cooldown,
+            use_environment=use_environment,
         )
         async_only = sorted(async_client_holders(self._config))
         if async_only:

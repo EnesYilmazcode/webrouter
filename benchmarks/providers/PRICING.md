@@ -237,6 +237,16 @@ month.
 | `valyu` | default (`search_type=web`) | Titles, URLs, a relevance score and the page body per result | $6.25 per 1k; searches of 10 web results: 0.1 credit per result, at $10 per 1,600 credits pay-as-you-go; dataset results cost more | [docs.valyu.ai](https://docs.valyu.ai/pricing) | 2026-11-12 |
 <!-- /prices -->
 
+### Context.dev
+
+Context Search is billed in account credits: search and Highlights each cost 1 credit per 10 results. Credit-to-dollar rates vary by plan and grandfathered account rate, so no account-independent USD estimate is reported. See [pricing](https://www.context.dev/pricing).
+
+<!-- prices: method=search provider=context -->
+| Setup | What web-router sends | What it returns | Estimated price | Source | Checked |
+|---|---|---|---|---|---|
+| `context` | `highlightsOptions.enabled=true` | Titles, URLs, search descriptions and query-relevant Highlights | Search plus Highlights costs 2 credits per started block of 10 results; USD per credit varies by account plan and grandfathered rate. No account-independent dollar estimate. | [www.context.dev](https://www.context.dev/pricing) | 2026-11-27 |
+<!-- /prices -->
+
 ### Seltz
 
 Per search, however many documents it returns ([pricing](https://docs.seltz.ai/pricing)): $5 per 1k on
@@ -285,6 +295,31 @@ block of 10 more results adds $6 per 1k, so 100 results are $59 per 1k. With `sp
 | Setup | What web-router sends | What it returns | Estimated price | Source | Checked |
 |---|---|---|---|---|---|
 | `specstream` | default | Titles, URLs, a snippet and a date per result; an answer and rows in `raw` | $5 per 1k; searches of up to 10 results; each started block of 10 more adds $6 per 1k; $1 per 1k with `speed=fast` through provider_options | [specstream.ai](https://specstream.ai/agents.md) | 2026-11-19 |
+<!-- /prices -->
+
+### Firecrawl
+
+Per search, in credits ([pricing](https://www.firecrawl.dev/pricing.md)): 2 credits per 10 results, and with
+`scrapeOptions` each result's scrape at the Scrape price, 1 credit a page. Credits are $5 per 1k on Hobby
+top-ups and down to $1 per 1k on Scale. The keyless tier bills nothing.
+
+<!-- prices: method=search provider=firecrawl -->
+| Mode | Setup | What web-router sends | What it returns | Estimated price | Source | Checked |
+|---|---|---|---|---|---|---|
+| `lite` (default) | `firecrawl`, `firecrawl:lite` | No `scrapeOptions` (the default) | Titles, URLs and Firecrawl's description, often the page's opening markdown | $10 per 1k; 2 credits per 10 results; credits at $5 per 1k on Hobby top-ups (1,000–5,000 credits per $5 by plan); the estimate takes the top | [www.firecrawl.dev](https://www.firecrawl.dev/pricing.md) | 2026-11-24 |
+| `deep` | `firecrawl:deep` | `scrapeOptions.formats=["markdown"]` | The whole page | $60 per 1k; estimate is derived: 2 credits per 10 results plus each result's scrape at 1 credit a page, 10 results assumed, so 12 credits at $5 per 1k credits = $60 per 1k (derived, not stated by Firecrawl; seen live, 2 results cost 4 credits) | [www.firecrawl.dev](https://www.firecrawl.dev/pricing.md) | 2026-11-24 |
+<!-- /prices -->
+
+### Apify
+
+Per search ([Web Search](https://apify.com/apify/web-search)), one results page of about 10 organic results: $5 per
+1k on the Free plan, $1.50 on Starter (Bronze Store tier), $1.25 on Silver and $1 on Gold and above. A DuckDuckGo
+search through `provider_options` costs the same. Billed to the account that owns the `APIFY_TOKEN`.
+
+<!-- prices: method=search provider=apify -->
+| Setup | What web-router sends | What it returns | Estimated price | Source | Checked |
+|---|---|---|---|---|---|
+| `apify` | default (Google) | Titles, URLs, a snippet and a date per result; the engine's own search block in `raw` | $1.50 per 1k; per search of one results page, on the Starter plan's Bronze Store tier; $5 per 1k on the Free plan, $1.25 on Silver, $1 on Gold and above; DuckDuckGo through provider_options is charged the same | [apify.com](https://apify.com/apify/web-search) | 2026-11-25 |
 <!-- /prices -->
 
 ### AWS AgentCore Web Search
@@ -348,6 +383,8 @@ key at the proxy's own cost map. These are LiteLLM's published defaults; an oper
 | jina | default | — | markdown, keyless | — | billed by tokens; free at 20 requests a minute keyless; with a key, billed by output tokens: 10M free (non-commercial), then $50 per 1B tokens (Standard) or $500 per 11B (Premium), varies by location | [jina.ai](https://jina.ai/reader) | 2026-10-07 |
 | liteparse | default | — | markdown, keyless | — | free; parsed on your own machine; the only cost is the download | [github.com](https://github.com/run-llama/liteparse) | 2026-11-18 |
 | llamaparse | default | — | markdown, cost_effective tier | — | billed in credits per page: 3 on the cost_effective tier sent by default (1 fast, 10 agentic, 45 agentic_plus); the credit's dollar price is not on the docs page | [developers.llamaindex.ai](https://developers.llamaindex.ai/llamaparse/general/pricing/) | 2026-11-18 |
+| obscura | default | — | markdown, local binary | — | free; runs on your own machine: an open-source (Apache-2.0) binary, no account and no per-call charge | [github.com](https://github.com/h4ckf0r0day/obscura) | 2026-11-24 |
+| youtube-captions | default | — | public captions, local yt-dlp | — | free; runs a locally installed yt-dlp with no per-call charge | [github.com](https://github.com/yt-dlp/yt-dlp) | 2026-11-27 |
 | parallel | default | — | not used for extract in web-router | — | $1 per 1k; per result | [parallel.ai](https://parallel.ai/pricing) | 2026-10-07 |
 | webiq | default | — | markdown or text, `maxLength` 500,000 | — | Browse; not published: limited access for select enterprise customers, by request | [webiq.microsoft.ai](https://webiq.microsoft.ai) | 2026-11-01 |
 | keenable | default | — | markdown, `max_chars` 500,000 | — | $4 per 1k; one credit per fetch; 100k requests a month free, then $4 per 1k pay as you go ($1 per 1k on dedicated capacity at 100+ RPS); $10 per 1k paid per request over x402; keyless free at 1,000 an hour per IP | [keenable.ai](https://keenable.ai/pricing) | 2026-11-18 |
@@ -358,6 +395,7 @@ key at the proxy's own cost map. These are LiteLLM's published defaults; an oper
 | browserbase | default | — | markdown | — | $1 per 1k; Fetch API calls past the included 1,000 (Free and Developer $20/mo); $0.50 per 1k past 10,000 on Startup ($99/mo); $4 per 1k with proxies, which web-router never turns on itself | [www.browserbase.com](https://www.browserbase.com/pricing) | 2026-11-08 |
 | browserbase | `browserbase-proxies` | `browserbase:browserbase-proxies` (unverified) | `proxies=true` | Fetched through Browserbase's proxies | $4 per 1k; $4 per 1k with proxies against $1 without | [www.browserbase.com](https://www.browserbase.com/pricing) | 2026-11-17 |
 | specstream | default | — | markdown (default) or text | — | $0.80 per 1k; per page read; a page that gives no text is not charged | [specstream.ai](https://specstream.ai/agents.md) | 2026-11-19 |
+| apify | default | — | markdown (default), html or text | — | $1.50 per 1k; per successful fetch through Apify's unblocker, Free and Starter (Bronze) Store tiers; $1.25 on Silver, $1 on Gold and above | [apify.com](https://apify.com/apify/web-fetch) | 2026-11-25 |
 <!-- /prices -->
 
 ## Templates (Extract Templates)

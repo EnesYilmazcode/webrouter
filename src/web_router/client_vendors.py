@@ -21,6 +21,7 @@ import threading
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Self
 
+from web_router.client_github import AsyncGitHubMethods, SyncGitHubMethods
 from web_router.client_vendors_compat import AsyncVendorMethods, SyncVendorMethods, VendorLookupMethods
 from web_router.client_vendors_compat import VendorCredentials as VendorCredentials
 from web_router.constants_vendors import EXTRA_VENDORS, VENDOR_FIND_LIMIT
@@ -115,7 +116,7 @@ class _VendorLookup(VendorLookupMethods):
         )
 
 
-class SyncVendors(SyncVendorMethods, _VendorLookup):
+class SyncVendors(SyncGitHubMethods, SyncVendorMethods, _VendorLookup):
     def call_data_api(
         self,
         endpoint: str,
@@ -166,7 +167,7 @@ class SyncVendors(SyncVendorMethods, _VendorLookup):
             self._vendor_caller.close()
 
 
-class AsyncVendors(AsyncVendorMethods, _VendorLookup):
+class AsyncVendors(AsyncGitHubMethods, AsyncVendorMethods, _VendorLookup):
     async def call_data_api(
         self,
         endpoint: str,

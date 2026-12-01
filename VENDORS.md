@@ -19,7 +19,7 @@ The tables below are generated from `src/web_router/data/vendors/` by
 `make vendors`; edit the JSON files, never the tables.
 
 <!-- vendors -->
-473 vendors, 3492 endpoints.
+474 vendors, 3494 endpoints.
 
 ### advertising
 
@@ -102,7 +102,7 @@ Social networks and communities: profiles, posts, creators.
 | [Moltbook](https://www.moltbook.com/skill.md) `moltbook` | A social network for AI agents: posts, comments, communities (submolts), agent profiles and semantic search over them. | 10 read | key in header | `MOLTBOOK_API_KEY` | docs 2026-11-16 |
 | [Postiz](https://docs.postiz.com/public-api/introduction) `postiz` | Posts scheduled and published to connected social channels (X, LinkedIn, Instagram, TikTok, YouTube and more), and their analytics. | 6 read | key in header | `POSTIZ_API_KEY` | docs 2026-11-09 |
 | [Scrape Creators](https://docs.scrapecreators.com) `scrapecreators` | Public social media data over one API: TikTok, Instagram, YouTube, X, LinkedIn and Reddit profiles, posts, comments and search. | 26 read | key in header | `SCRAPECREATORS_API_KEY` | docs 2026-11-08 |
-| [SoundCloud](https://developers.soundcloud.com/docs/api/guide) `soundcloud` | SoundCloud's public API: search tracks, playlists and users, resolve soundcloud.com URLs, and read tracks, users, their uploads, followers and related artists. | 10 read | OAuth refresh token | `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET` | docs 2026-11-09 |
+| [SoundCloud](https://developers.soundcloud.com/docs/api/guide) `soundcloud` | SoundCloud's public API: search tracks, playlists and users, resolve soundcloud.com URLs, and read tracks, users, their uploads, followers and related artists. | 10 read | OAuth client credentials | `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET` | docs 2026-11-09 |
 | [Sprout Social](https://api.sproutsocial.com/docs/) `sprout-social` | Your Sprout Social account's connected social profiles, their daily metrics, post performance, and inbox messages. | 7 read | key in header | `SPROUT_SOCIAL_API_KEY` | docs 2026-11-16 |
 | [Stack Exchange](https://api.stackexchange.com/docs) `stackexchange` | Questions, answers, users and tags across Stack Overflow and the other Stack Exchange sites, through the Stack Exchange API v2.3. | 9 read | key in header | `STACKEXCHANGE_API_KEY` | docs 2026-11-09 |
 | [TikHub](https://docs.tikhub.io/) `tikhub` | Public data from TikTok, Instagram, YouTube and X (and many other platforms) over one API: profiles, posts, comments and search. | 20 read | key in header | `TIKHUB_API_KEY` | docs 2026-11-08 |
@@ -163,7 +163,7 @@ People and contact data: emails, phones, profiles.
 | [Village](https://docs.village.ai/api-reference/introduction) `village` | Relationship intelligence: warm-introduction paths to people and companies through your network, with people and company enrichment. | 13 read | key in header | `VILLAGE_API_TOKEN` | docs 2026-11-08 |
 | [Whitepages Pro](https://api.whitepages.com/docs) `whitepages` | US people search, reverse phone lookup and property records (owners, residents, tax and mortgage history). | 7 read | key in header | `WHITEPAGES_API_KEY` | docs 2026-11-09 |
 | [Wiza](https://docs.wiza.co/) `wiza` | Reveal emails and phones from profile URLs or names, enrich companies, and search prospects. | 5 read | key in header | `WIZA_API_KEY` | docs 2026-11-08 |
-| [ZoomInfo](https://docs.gtm.ai/reference/api-overview) `zoominfo` | B2B contact and company search and enrichment, scoops, intent and lookups from ZoomInfo's Data API. | 9 read | OAuth refresh token | `ZOOMINFO_CLIENT_ID`, `ZOOMINFO_CLIENT_SECRET` | docs 2026-11-09 |
+| [ZoomInfo](https://docs.gtm.ai/reference/api-overview) `zoominfo` | B2B contact and company search and enrichment, scoops, intent and lookups from ZoomInfo's Data API. | 9 read | OAuth client credentials | `ZOOMINFO_CLIENT_ID`, `ZOOMINFO_CLIENT_SECRET` | docs 2026-11-09 |
 
 ### verification
 
@@ -285,7 +285,7 @@ Markets, crypto, filings and economic statistics.
 | [FDIC BankFind Suite](https://api.fdic.gov/banks/docs) `fdic` | FDIC data on every US insured bank: institutions, branches, quarterly Call Report financials, failures since 1934, structure changes, deposits by branch and yearly industry totals. | 7 read | key in query | `FDIC_API_KEY` | docs 2026-11-09 |
 | [Financial Datasets](https://docs.financialdatasets.ai/introduction) `financialdatasets` | US public-company prices, financial statements, metrics, SEC filings, insider and institutional holdings, and macro series. | 29 read | key in header | `FINANCIAL_DATASETS_API_KEY` | docs 2026-11-08 |
 | [Finnhub](https://finnhub.io/docs/api) `finnhub` | Stock quotes, candles, company profiles, fundamentals, earnings and market news from Finnhub. | 10 read | key in query | `FINNHUB_API_KEY` | docs 2026-11-08 |
-| [FINRA API Platform](https://developer.finra.org/docs) `finra` | FINRA datasets: OTC and ATS equity volume, short interest, Reg SHO, TRACE fixed-income and Treasury aggregates, and registration data, through one query API. | 4 read | OAuth refresh token | `FINRA_CLIENT_ID`, `FINRA_CLIENT_SECRET` | docs 2026-11-09 |
+| [FINRA API Platform](https://developer.finra.org/docs) `finra` | FINRA datasets: OTC and ATS equity volume, short interest, Reg SHO, TRACE fixed-income and Treasury aggregates, and registration data, through one query API. | 4 read | OAuth client credentials | `FINRA_CLIENT_ID`, `FINRA_CLIENT_SECRET` | docs 2026-11-09 |
 | [Fiscal.ai](https://docs.fiscal.ai/) `fiscal-ai` | Public company financials from Fiscal.ai: as-reported and standardized statements, ratios, segments and KPIs, stock prices, filings, news and earnings call transcripts for companies in the US, Canada, UK and EU. | 10 read | key in header | `FISCAL_API_KEY` | docs 2026-11-09 |
 | [Fixer](https://docs.apilayer.com/fixer/docs/api-documentation) `fixer` | Foreign exchange rates for 170+ currencies: latest, historical, conversion, time series and fluctuation. | 6 read | key in query | `FIXER_API_KEY` | docs 2026-11-16 |
 | [Financial Modeling Prep](https://site.financialmodelingprep.com/developer/docs) `fmp` | Stock quotes, end-of-day prices, company profiles, financial statements, key metrics, news, earnings calendar and Treasury rates from Financial Modeling Prep (FMP). | 10 read | key in header | `FMP_API_KEY` | docs 2026-11-09 |
@@ -627,6 +627,7 @@ Vulnerabilities, advisories and threat intelligence.
 | [urlscan.io](https://docs.urlscan.io/pages/api-intro) `urlscan` | Search and read existing urlscan.io website scans (requests, IPs, domains, certificates, verdicts), hostname history, and on Pro, malicious-observable lookups and similar pages. | 6 read | key in header | `URLSCAN_API_KEY` | docs 2026-11-16 |
 | [Verisign RDAP (.com, .net)](https://www.verisign.com/news-insights/registration-data-access-protocol/help/) `verisign-rdap` | Verisign's registry RDAP service for .com and .net: domain registration status, dates, registrar and name servers, name server and registrar lookups. | 4 read | none | none | docs 2026-11-16 |
 | [VirusTotal](https://docs.virustotal.com/reference/overview) `virustotal` | Threat-intelligence reports on files, URLs, domains and IP addresses: multi-engine antivirus verdicts, reputation and relationships. | 5 read | key in header | `VIRUSTOTAL_API_KEY` | docs 2026-11-09 |
+| [VPNDetection](https://docs.vpndetection.io/api) `vpndetection` | VPN, Tor and privacy relay detection for IPv4 and IPv6 addresses, with bot, anycast and bogon flags, country, ASN and network type on the free plan, and proxy, hosting and CDN detection, the operator behind each flag, city and abuse contact on paid plans. | 2 read | key in header | `VPNDETECTION_API_KEY` | live 2026-11-24 |
 | [WhoisXML API](https://whois.whoisxmlapi.com/documentation/making-requests) `whoisxml-api` | Domain and IP registration intelligence: live WHOIS and RDAP records, WHOIS history, reverse WHOIS by registrant terms, DNS lookups and subdomain discovery. | 6 read | key in header and query | `WHOISXML_API_KEY` | docs 2026-11-16 |
 
 ### developer

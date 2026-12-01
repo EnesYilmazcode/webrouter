@@ -114,15 +114,27 @@ def _index(vendor: Vendor) -> list[str]:
     return ['<div className="wc-index">', *rows, "</div>", ""]
 
 
+def _example_args(endpoint: VendorEndpoint) -> dict[str, object]:
+    return {name: param.example for name, param in endpoint.params.items() if param.example is not None}
+
+
+def python_call(endpoint: VendorEndpoint) -> str | None:
+    """``router.call_data_api(...)`` built from the params' own examples; None when a required input has none."""
+    if any(param.required and param.example is None for param in endpoint.params.values()):
+        return None
+    args = _example_args(endpoint)
+    # A Python literal, not JSON: true, false and null are not Python.
+    call = f'router.call_data_api("{endpoint.id}"'
+    return f"{call}, {args!r})" if args else f"{call})"
+
+
 def _examples(endpoint: VendorEndpoint) -> list[str]:
     """The call built from the params' own examples, and the recorded response when there is one."""
     blocks = []
-    if not any(param.required and param.example is None for param in endpoint.params.values()):
-        args = {name: param.example for name, param in endpoint.params.items() if param.example is not None}
+    python = python_call(endpoint)
+    if python is not None:
+        args = _example_args(endpoint)
         params = json.dumps(args, ensure_ascii=False)
-        # A Python literal, not JSON: true, false and null are not Python.
-        call = f'router.call_data_api("{endpoint.id}"'
-        python = f"{call}, {args!r})" if args else f"{call})"
         mcp = f'call_data_api(endpoint="{endpoint.id}"' + (f", params={params})" if args else ")")
         blocks += [f"```python Python\n{python}\n```", f"```text MCP\n{mcp}\n```"]
     if endpoint.example_response is not None:

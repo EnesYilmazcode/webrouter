@@ -8,8 +8,8 @@ A self-hosted stdio MCP server that gives an agent — Claude Code, Claude
 Desktop, Cursor, anything that speaks MCP — the methods this package
 routes: `search`, `extract`, `answer`, `research` and a vendor's live data (`live_data_sources`,
 `live_data_source`, `live_data`) — plus `browse` for a hosted browser agent, the
-`browser_*` tools for driving a browser yourself, and `web_run`, which picks the
-method for a request in words.
+`browser_*` tools for driving a browser yourself, and `web_run`, which runs a
+request in words.
 
 It runs as a subprocess of your own client, on your own machine, and reads your
 own credentials out of your own environment. There is no hosted service in the
@@ -173,7 +173,7 @@ the client exports always keeps its value over any file's.
 
 Whichever file it is, only the provider credentials listed in
 [`.env.example`](https://github.com/Nimbleway/webrouter/blob/main/.env.example) are taken from it. A switch such as
-`WEB_ROUTER_MCP_ALLOW_FILE_URLS` or `CHROME_PATH` in a file is ignored, because
+`WEB_ROUTER_MCP_ALLOW_FILE_URLS`, `CHROME_PATH` or `OBSCURA_PATH` in a file is ignored, because
 a server registered at user scope starts in any workspace and that workspace's
 file is not whoever runs the server; `${...}` is not expanded, so a file cannot
 copy another secret into a provider's key. The server never writes a
@@ -182,7 +182,9 @@ and never reports one back to the model.
 
 ### Loading keys mid-conversation: `load_env`
 
-A model can load a file itself. `load_env` takes the file's **path** — the
+**Off by default.** Set `WEB_ROUTER_MCP_LOAD_ENV=load` (this session only) or
+`=remember` where the server starts, and a model can load a file itself.
+`load_env` takes the file's **path** — the
 model asks you where your `.env` is, and never asks you to paste a key — and
 loads its provider credentials under the same rules, without a restart:
 
@@ -251,8 +253,9 @@ carries whatever the model puts in it). A model steered by a page could read
 your data with one tool and send it out with the next. When the model will
 read pages you do not trust, give it less:
 
-- **Serve only the tools the task needs.** `WEB_ROUTER_MCP_TOOLS=search,extract,fetch_raw`
-  leaves out the browser, the data API tools and `load_env`; see
+- **Serve only the tools the task needs.** The default `slim` profile already
+  leaves out the browser, the data API tools, `live_data` and `load_env`;
+  `WEB_ROUTER_MCP_TOOLS=search,extract,fetch_raw` narrows it further; see
   [Serving fewer tools](#serving-fewer-tools-web_router_mcp_tools).
 - **Cap what one connection spends.** Set `WEB_ROUTER_MCP_MAX_COST_USD` (and
   `WEB_ROUTER_MCP_TIME_LIMIT_S`); with billed keys and no ceiling, the server
@@ -263,11 +266,11 @@ read pages you do not trust, give it less:
   own accounts, with `WEB_ROUTER_MCP_TOOLS=data_apis,data_api_endpoint,call_data_api`,
   enabled only when you need it.
 - **Decide where keys may come from.** Three switches, each read from the
-  real environment only, each defaulting to the behaviour described above:
+  real environment only:
 
   | Variable | Values | Effect |
   | --- | --- | --- |
-  | `WEB_ROUTER_MCP_LOAD_ENV` | `remember` (default), `load`, `off` | `load` lets `load_env` load a file for the session but refuses `remember`; `off` neither lists nor serves `load_env`, so no key arrives through a conversation. |
+  | `WEB_ROUTER_MCP_LOAD_ENV` | `off` (default), `load`, `remember` | `off` neither lists nor serves `load_env`, so no key arrives through a conversation; `load` lets it load a file for the session but refuses `remember`; `remember` allows both. The `.env` files read at startup are read either way. |
   | `WEB_ROUTER_MCP_REMEMBERED_ENV` | `anywhere` (default), `project`, `off` | `project` reads a remembered `.env` only when it lies inside the directory the server started in, so keys from one checkout never bill in another; `off` never reads it. |
   | `WEB_ROUTER_MCP_CWD_ENV` | `on` (default), `off` | `off` skips the `.env` in the directory the server starts in, for a server registered at user scope that starts in whatever repo is open. |
 
@@ -320,6 +323,26 @@ the client's `env` block or a file the server already read takes a restart.
 
 ## The tools
 
+<Warning>
+**Changed: a new server serves fewer tools.** By default the server runs the
+`slim` profile: `search`, `extract`, `answer`, `research` and
+`research_status`, `fetch_raw`, `web_run` and the budget tools. The browser
+tools, `browse`, the live data tools and the data API tools, `call_data_api`
+among them, are off until you set `WEB_ROUTER_MCP_PROFILE=full` or name them in
+`WEB_ROUTER_MCP_TOOLS`; `load_env` is off until you set
+`WEB_ROUTER_MCP_LOAD_ENV`; and the browser refuses loopback and private
+addresses until you set `WEB_ROUTER_MCP_PRIVATE_URLS=on`. Restore these settings with:
+`WEB_ROUTER_MCP_PROFILE=full`, `WEB_ROUTER_MCP_LOAD_ENV=remember` and
+`WEB_ROUTER_MCP_PRIVATE_URLS=on`. Tools with no configured backend stay hidden
+in every profile; name them in `WEB_ROUTER_MCP_TOOLS` to list them anyway. See
+[Serving fewer tools](#serving-fewer-tools-web_router_mcp_tools).
+</Warning>
+
+If code registers a live data provider under a built-in name without that
+backend's environment key, automatic availability detection still treats it as
+unconfigured. Explicitly list `live_data_sources,live_data_source,live_data`
+in `WEB_ROUTER_MCP_TOOLS` to keep those tools visible in that setup.
+
 | Tool | What it is for | Latency |
 | --- | --- | --- |
 | `search` | Find pages: ranked links with their titles and page text. | a few seconds |
@@ -329,12 +352,12 @@ the client's `env` block or a file the server already read takes a restart.
 | `live_data` | Run a source and get its `records` back, fetched for this call, with `fetched_at` when the vendor states it. Pass the `provider` the listing named for the source; it may be left out only when one vendor is configured. | seconds to a few minutes (Apify waits up to 300 s), and it bills one run at the vendor's own rate -- see `benchmarks/providers/PRICING.md` |
 | `answer` | One question, answered by the backend in a few sentences, with the sources it rests on. A source the answer cites inline carries its marker in `marker`. Only cited sources are listed by default; the rest are counted in `uncited_sources`, and `all_sources` lists them all. Unnamed, the configured answer backends are tried in ranked order, and one that fails is passed over. | a few seconds; each backend tried bills one call |
 | `research` | Start an agentic run that searches, reads and cross-checks over many turns. Waits 25 seconds, then hands back a job handle. | **minutes, and it bills for the run** |
-| `research_status` | Poll a handle from `research`: its state, or the answer once it has one. | about a second, and free |
+| `research_status` | Poll a handle from `research`: waits up to 25 seconds for the run to finish, then its state, or the answer once it has one. | up to 25 seconds, and free |
 | `browse` | Hand a task to a hosted browser agent that clicks, types and reads through pages. Waits 25 seconds, then hands back a job handle. | **minutes, and it bills for the task** |
-| `browse_status` | Poll a handle from `browse`: its state, or the answer and the agent's steps once it has one. | about a second, and free |
+| `browse_status` | Poll a handle from `browse`: waits up to 25 seconds for the task to finish, then its state, or the answer and the agent's steps once it has one. | up to 25 seconds, and free |
 | `fetch_raw` | The backend's full, unshaped payload for a handle from any of the above. | instant — nothing is called again |
 | `load_env` | Load provider keys from a `.env` file the user names, by path; see [above](#loading-keys-mid-conversation-load_env). | instant |
-| `web_run` | Hand a request in words to web-router's router, which picks the method and backends and runs it; `dry_run` returns the plan only. See [Routing and budgets](#routing-and-budgets-web_run-budget_start-budget_status). | as the method it picks |
+| `web_run` | Hand a request in words to web-router, which runs it: a search, or the method the operator's router picks; `dry_run` returns the plan only. See [Routing and budgets](#routing-and-budgets-web_run-budget_start-budget_status). | as the method it picks |
 | `budget_start` | Open a task budget, in dollars and seconds, that every billed tool then spends from. | instant |
 | `budget_status` | What the budget has spent, reserved and left. | instant, and free |
 | `data_apis` | Find a data API to call with the user's own account: with `query` ("google ads spend by campaign"), matching endpoints best first; without, the vendors in the catalog. Each row says whether its credentials are set here, and which variables to set when not. | instant, and free |
@@ -386,6 +409,9 @@ A research run takes minutes and an MCP client talks over one pipe. So
 `research` submits the run, waits 25 seconds, and either answers outright or
 hands back a handle with the run still going. Poll `research_status` with that
 handle — calling `research` again would start, and pay for, a second run.
+`research_status` waits too: up to 25 seconds, or less if the budget has less
+left, answering the moment the run finishes. So a model can call it again
+right away, and a run of a few minutes takes a handful of polls, not hundreds.
 `browse` and `browse_status` work the same way, and each status tool refuses a
 handle from the other.
 
@@ -409,14 +435,13 @@ unchanged: `search`, `extract` and the rest never ask the router.
 The router is set by the operator -- whoever starts the server and sets its
 environment -- once, when the server starts:
 
-- unset, the built-in [data-driven router](https://docs.webrouter.net/smart-routing#the-data-driven-router)
-  (`data-driven`, also the library's default): it ranks web methods and search providers from bundled
+- `WEB_ROUTER_MCP_ROUTER=data-driven`, the built-in
+  [data-driven router](https://docs.webrouter.net/smart-routing#the-data-driven-router): it ranks web methods and search providers from bundled
   data without a routing model call, picking `search`, `extract` or `research`
   from the prompt's wording. `research` is billed per run and is picked for many how, why,
   compare, list and summarize requests; with no research backend configured,
   the next method runs, `extract` for a prompt with a URL, else `search`. It
-  needs no key and sends the prompt nowhere. `WEB_ROUTER_MCP_ROUTER=data-driven`
-  names it. Search backend ordering follows its measured provider table;
+  needs no key and sends the prompt nowhere. Search backend ordering follows its measured provider table;
   `WEB_ROUTER_MCP_ROUTER_CONFIG='{"prefer": "cheap"}'` selects its cost line, cheapest by the benchmark's prices.
   To let it pick `browse` too, set that together with
   `WEB_ROUTER_MCP_ROUTER_CONFIG='{"browse": true}'`: a config with no router
@@ -488,7 +513,7 @@ environment -- once, when the server starts:
   preset's host too, as the record does: `llm(api.openai.com)`,
   `systemone(api.typesafe.ai)`, `gemini(generativelanguage.googleapis.com)`. A value that is not
   a JSON object, or one set beside no built-in router, stops the server;
-- `WEB_ROUTER_MCP_ROUTER=off` attaches none: `web_run` then plans the static
+- unset, or `WEB_ROUTER_MCP_ROUTER=off`, no router, the default: `web_run` plans the static
   order, which is `search`.
 
 `WEB_ROUTER_MCP_ROUTER` imports and runs your code when the server starts, so
@@ -608,7 +633,11 @@ these with `[redacted]`:
   `devtools`, `cdp`, `live` or `debug` in its host or path, as in
   `http://127.0.0.1:9222/devtools/browser/…`; or a `token`, `apiKey`,
   `x-api-key`, `signingKey`, `jwt`, `key`, `auth`, `access_token`,
-  `signature` or `sig` query or fragment parameter.
+  `refresh_token`, `id_token`, `client_secret`, `secret`, `password`,
+  `passwd`, `private_key`, `access_key`, `signature` or `sig` query or fragment
+  parameter. Names match in full after lowercasing and removing hyphens and
+  underscores. For example, `refreshToken` and `REFRESH_TOKEN` both match
+  `refresh_token`, while `pageToken` is kept.
 
 The result's `note` says how many values were replaced. Every other handle's
 payload is returned verbatim, except `browser_read`'s, below.
@@ -692,17 +721,16 @@ service that hands out the machine's credentials. So the browser tools open
 | the session's own CDP host and port, under any loopback name | its `/json` endpoint hands out the socket that controls the browser |
 | cloud metadata hosts, and all of `169.254.0.0/16` | they answer anything running on the machine with its credentials |
 
-What is deliberately **not** refused: loopback and private-network (RFC 1918)
-addresses, beyond the session's own CDP endpoint and the metadata ranges above.
-A dev server on `localhost:8000` or an intranet page is a legitimate thing to
-point a browser on this machine at — but it also means a page can steer the
-model toward one, and what it serves enters the transcript. Run the server
-(and pick `local` sessions) on a machine whose network holds nothing a
-page-steered model should not read.
-Over HTTP the browser runs on the server, not the user's machine, so these are
-refused there too: `WEB_ROUTER_MCP_PRIVATE_URLS` is `off` unless the operator
-sets it, and loopback and private-network addresses -- a name that resolves to
-one included -- are turned away like the metadata ranges.
+Loopback and private-network (RFC 1918) addresses are refused too, by
+default, a name that resolves to one included: a page can steer the model
+toward your router's admin page or an intranet service, and what it serves
+enters the transcript. The refusal names the switch. A dev server on
+`localhost:8000` is a legitimate thing to point a browser on this machine at,
+so `WEB_ROUTER_MCP_PRIVATE_URLS=on` opens these again, never the session's own
+CDP endpoint or the metadata ranges above. Turn it on only on a machine whose
+network holds nothing a page-steered model should not read, and never over
+HTTP, where the browser runs on the server and these addresses are the
+server's own network.
 
 The policy is enforced at these points:
 
@@ -818,8 +846,11 @@ extract also `max`, which races them); research and browse offer only `auto`,
 which has nothing to run on; and the live data tools and `answer` offer nothing,
 since every backend bills. Once a key is set, `answer` with no `provider` tries
 the configured answer backends in ranked order. A tool with nothing to run on
-says so in its own description, in as many words, rather than pretending to
-work.
+is not listed at all -- research, browse, `answer` and the live data tools
+until a key for one of their backends is set -- and a call to one names the
+variable that would add it. The capabilities resource's `unlock` lists them
+either way. A tool `WEB_ROUTER_MCP_TOOLS` names is listed regardless, and its
+description says nothing is configured.
 
 The resource `web-router://capabilities` carries the same lists as JSON, plus `browse` and `browser`
 -- the three live data tools under one `live_data` key --
@@ -838,7 +869,9 @@ So a shaped result:
 - keeps the fields a reader acts on, and drops `description` where `content`
   already holds the same text;
 - caps the whole response at **8000 characters** (`WEB_ROUTER_MCP_MAX_CHARS`
-  overrides it);
+  overrides it). A finished research run gets five times that, 40,000 by
+  default, three quarters of it for the report: the report is what the run
+  was paid for, and a typical one is 10,000 to 40,000 characters;
 - cuts long text at a word boundary and marks the cut ` ... [truncated]`;
 - drops whole results from the end of a list only when trimming text is not
   enough, and never drops the last one;
@@ -861,6 +894,14 @@ untouched payload, uncapped — nothing is lost, it is just not spent on the
 context window unless you ask for it. The session keeps the 64 most recent
 handles and evicts the oldest, so a long conversation stays bounded.
 
+Some clients cut a long tool result before the model sees it: Codex CLI 0.167
+keeps about 10 KiB of each and drops the middle. Pass `fetch_raw` an `offset` or a
+`max_chars` and it returns one page of the payload's JSON instead, with
+`total_chars` and the `next_offset` to ask for next (a page is the server's
+result size when only `offset` is set), so such a client reads the whole
+payload a page per call. `max_chars` counts the page as it is sent, its JSON
+escapes included, so a page of quotes or line breaks stays under the cut too.
+
 Everything else — parameter names, provider selection, error messages — is a
 thin projection of the library. A failure comes back as a tool error carrying
 the library's own message, which names the environment variable to set; where
@@ -877,15 +918,28 @@ the server is restarted.
 ## Serving fewer tools: `WEB_ROUTER_MCP_TOOLS`
 
 The model reads every listed tool on every turn: all 27, with every key set,
-are about 26 KB (some 6.4k tokens). Name the ones you want, comma-separated, and
-the rest are neither listed nor callable:
+are about 26 KB (some 6.4k tokens). So the server serves a profile,
+`WEB_ROUTER_MCP_PROFILE`:
+
+| Profile | Serves | With every key |
+| --- | --- | --- |
+| `slim` (default) | `search`, `extract`, `answer`, `research`, `research_status`, `fetch_raw`, `web_run`, `budget_start`, `budget_status`, and `load_env` when its switch is on | about 10.8 KB (some 2.7k tokens) |
+| `full` | every tool: also the `browser_*` tools, `browse`, the live data tools and the data API tools, `call_data_api` among them | about 26 KB |
+
+With no key at all, the slim profile lists six tools: the ones that need a key
+wait until one is set. At startup the server says on stderr that the slim
+profile is serving and which switch serves the rest, and the capabilities
+resource's `tools` names the profile, the tools it left off and the switch.
+
+`WEB_ROUTER_MCP_TOOLS` always wins over the profile. Name the tools you want,
+comma-separated, and the rest are neither listed nor callable:
 
 ```bash
 WEB_ROUTER_MCP_TOOLS=search,extract,answer,fetch_raw   # about 5.8 KB
 WEB_ROUTER_MCP_TOOLS=search,extract,fetch_raw,browser_*
 ```
 
-A trailing `*` matches a prefix. Unset or blank serves every tool; a name that
+A trailing `*` matches a prefix. Unset or blank serves the profile; a name that
 matches nothing is ignored with a warning in the server's log. Keep `fetch_raw`
 if results may be cut, and `load_env` if keys may be added mid-conversation.
 Read once at startup, from the real environment only. `research`, `browse` and
@@ -914,12 +968,13 @@ web-router-mcp --transport http --host 0.0.0.0 --port 9000
   `Authorization: Bearer <token>`; anything else gets a 401. Set one on
   loopback too if other users share the machine. Generate one with
   `openssl rand -hex 32`.
-- **`load_env` is off** unless you set `WEB_ROUTER_MCP_LOAD_ENV` yourself, so
-  a client cannot point the server at files on its host. Keys come from the
-  server's environment, or a `.env` it finds at startup.
+- **`load_env` is off**, as under stdio, and stays off even if
+  `WEB_ROUTER_MCP_LOAD_ENV` is blank, so a client cannot point the server at
+  files on its host. Keys come from the server's environment, or a `.env` it
+  finds at startup.
 - **The browser stays off the server's own network**: loopback and
-  private-network addresses are refused, since the browser runs on the server
-  (`WEB_ROUTER_MCP_PRIVATE_URLS=on` allows them again).
+  private-network addresses are refused, as under stdio, since the browser
+  runs on the server. Leave `WEB_ROUTER_MCP_PRIVATE_URLS` off here.
 - **Every client shares one session**: one router, one budget
   (`WEB_ROUTER_MCP_MAX_COST_USD` caps them all together) and one set of browser
   sessions.
@@ -947,6 +1002,16 @@ export WEB_ROUTER_MCP_TOKEN=$(openssl rand -hex 32)
 docker run --rm -p 127.0.0.1:8000:8000 -e WEB_ROUTER_MCP_TOKEN -e TAVILY_API_KEY -e EXA_API_KEY webrouter-mcp
 ```
 
+For a client that starts a container over stdio, build the `stdio` target and
+keep stdin open with `-i`:
+
+```bash
+docker build --target stdio -t webrouter-mcp-stdio .
+docker run --rm -i --init --cap-drop=ALL webrouter-mcp-stdio
+```
+
+The default build still serves HTTP. The stdio target needs no HTTP token.
+
 `-e NAME` with no value passes the variable from your shell without writing it
 on the command line; `--env-file .env` passes a whole file the same way. Drop
 `127.0.0.1:` from `-p` to publish the port beyond this machine. The image has
@@ -958,12 +1023,14 @@ the cloud browsers are.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `WEB_ROUTER_ENV_FILE` | unset | The `.env` file to load provider keys from, looked at before any other; see [Then add whichever keys you have](#then-add-whichever-keys-you-have). Read from the real environment only — no file can set it. |
-| `WEB_ROUTER_MCP_LOAD_ENV`, `WEB_ROUTER_MCP_REMEMBERED_ENV`, `WEB_ROUTER_MCP_CWD_ENV` | `remember` (`off` under HTTP), `anywhere`, `on` | Where keys may come from: what `load_env` may do, where a remembered `.env` is read, and whether the working directory's is. See [Using this safely with untrusted pages](#using-this-safely-with-untrusted-pages). |
-| `WEB_ROUTER_MCP_PRIVATE_URLS` | `on` (`off` under HTTP) | Whether the browser tools may open loopback and private-network addresses. See [Where the browser may go](#where-the-browser-may-go). Read from the real environment only. |
+| `WEB_ROUTER_MCP_PROFILE` | `slim` | Which tools are served when `WEB_ROUTER_MCP_TOOLS` is unset: `slim` or `full`. See [Serving fewer tools](#serving-fewer-tools-web_router_mcp_tools). A value it does not take stops the server. Read from the real environment only. |
+| `WEB_ROUTER_MCP_TOOLS` | unset | The tools to serve, comma-separated, a trailing `*` matching a prefix; wins over the profile. |
+| `WEB_ROUTER_MCP_LOAD_ENV`, `WEB_ROUTER_MCP_REMEMBERED_ENV`, `WEB_ROUTER_MCP_CWD_ENV` | `off`, `anywhere`, `on` | Where keys may come from: what `load_env` may do, where a remembered `.env` is read, and whether the working directory's is. See [Using this safely with untrusted pages](#using-this-safely-with-untrusted-pages). |
+| `WEB_ROUTER_MCP_PRIVATE_URLS` | `off` | `on` lets the browser tools open loopback and private-network addresses. See [Where the browser may go](#where-the-browser-may-go). Read from the real environment only. |
 | `WEB_ROUTER_MCP_TOKEN` | unset | Under `--transport http`, the bearer token every request must carry; required on any host but `127.0.0.1`, `localhost` and `::1`. See [Serve over HTTP for a team](#serve-over-http-for-a-team). Read from the real environment only. |
-| `WEB_ROUTER_MCP_MAX_CHARS` | `8000` | How large one shaped tool result may be. An unreadable value, or one of zero or less, falls back to the default rather than stopping the server. |
+| `WEB_ROUTER_MCP_MAX_CHARS` | `8000` | How large one shaped tool result may be; a finished research run's may be five times as large. An unreadable value, or one of zero or less, falls back to the default rather than stopping the server. |
 | `WEB_ROUTER_MCP_ALLOW_FILE_URLS` | unset | `1` lets the browser tools open `file:` URLs. Off by default; see [Where the browser may go](#where-the-browser-may-go). |
-| `WEB_ROUTER_MCP_ROUTER` | the data-driven router | The router `web_run` plans with: `<module>:<attribute>`, `remote`, another built-in router such as `fallback`, or `off`. An empty value stops the server from starting. See [Routing and budgets](#routing-and-budgets-web_run-budget_start-budget_status). |
+| `WEB_ROUTER_MCP_ROUTER` | none: `web_run` searches | The router `web_run` plans with: `<module>:<attribute>`, `remote`, another built-in router such as `fallback`, or `off`. An empty value stops the server from starting. See [Routing and budgets](#routing-and-budgets-web_run-budget_start-budget_status). |
 | `WEB_ROUTER_MCP_ROUTER_CONFIG` | unset | With `WEB_ROUTER_MCP_ROUTER` naming a built-in router (or any name registered with `register_router` in the server's process, an override of a built-in name included), its `router_config` as a JSON object; each `api_key_env` in it is read once at startup and handed to the router as `api_key`, so a router's factory gets `api_key`, never `api_key_env`. Anything but a JSON object, or a value set beside no built-in router, stops the server from starting. Read from the real environment only. |
 | `WEB_ROUTER_REMOTE_ROUTER_URL` | unset | With `WEB_ROUTER_MCP_ROUTER=remote`, your router service's URL: `https`, or `http` to a loopback host. Missing, or any other URL, stops the server from starting. Read from the real environment only. |
 | `WEB_ROUTER_REMOTE_ROUTER_API_KEY` | unset | The bearer key sent to that service, never logged or shown. Read from the real environment only -- no `.env` file and no `load_env` call sets it. |

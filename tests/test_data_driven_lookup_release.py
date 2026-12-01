@@ -19,10 +19,11 @@ SHIPPED = resources.files("web_router").joinpath("data", "data_driven")
 
 @pytest.fixture
 def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
-    """A delivery holding the shipped tool table, a lookup table, and an empty folder to publish into."""
+    """A delivery of the shipped tool table as 0.1.1, whatever ships; a lookup table; an empty release folder."""
     source, output = tmp_path / "delivery", tmp_path / "release"
     (source / importer.SOURCE_TABLE).parent.mkdir(parents=True)
-    (source / importer.SOURCE_TABLE).write_bytes(SHIPPED.joinpath(importer.TABLE_FILE).read_bytes())
+    delivered = {**json.loads(SHIPPED.joinpath(importer.TABLE_FILE).read_bytes()), "version": "0.1.1"}
+    (source / importer.SOURCE_TABLE).write_text(json.dumps(delivered), encoding="utf-8")
     table = tmp_path / "lookup.json"
     table.write_text(json.dumps(lookup(row("brave"), row("jina"))), encoding="utf-8")
     monkeypatch.setattr(importer, "DATA", output)

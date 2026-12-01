@@ -218,7 +218,9 @@ python-dotenv==1.2.4
 python-multipart==0.0.33
     # via mcp
 pywin32==312 ; sys_platform == 'win32'
-    # via mcp
+    # via
+    #   mcp
+    #   webrouter
 pyyaml==6.0.3
     # via
     #   huggingface-hub

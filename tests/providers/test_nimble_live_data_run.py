@@ -20,7 +20,7 @@ from tests.providers._nimble_live_data_payloads import (
     URL,
     _run_payload,
 )
-from web_router.exceptions import UnsupportedFormatError
+from web_router.exceptions import ProviderError, UnsupportedFormatError
 from web_router.types_live_data import LiveDataRequest
 
 pytest.importorskip("nimble_python", reason="nimble extra not installed")
@@ -96,6 +96,36 @@ def test_a_wrapped_record_is_unwrapped(provider: NimbleLiveDataProvider) -> None
     assert response.data == RECORD
 
 
+def test_a_listing_template_answers_with_a_list_and_every_item_is_a_record(provider: NimbleLiveDataProvider) -> None:
+    """A recorded listing-page run: `data.parsing` a list with one dict per book, which the SDK does not type."""
+    books = [
+        {"title": "It's Only the Himalayas", "price": "£45.17", "availability": "In stock", "rating": "Two"},
+        {"title": "Full Moon over Noah's Ark", "price": "£49.43", "availability": "In stock", "rating": "Four"},
+        {"title": "See America", "price": "£48.87", "availability": "In stock", "rating": "Three"},
+    ]
+    payload = _run_payload(books)
+
+    response = to_response(provider.name, LiveDataRequest(source=TEMPLATE), payload)
+
+    assert response.records == books
+    assert response.data == books[0]
+    assert "parsing" not in response.extra
+    assert response.raw == payload
+
+
+def test_a_listed_item_in_the_success_wrapper_is_unwrapped(provider: NimbleLiveDataProvider) -> None:
+    payload = _run_payload([{"status": "success", "entities": RECORD}])
+
+    assert to_response(provider.name, LiveDataRequest(source=TEMPLATE), payload).records == [RECORD]
+
+
+@pytest.mark.parametrize("parsing", [[], [{}], [RECORD, "not a record"]], ids=["empty", "empty-item", "non-dict-item"])
+def test_a_list_that_is_not_all_records_is_no_record(provider: NimbleLiveDataProvider, parsing: list[Any]) -> None:
+    """An empty list or item is no record, as an empty dict is; an item that is not one is never dropped silently."""
+    with pytest.raises(ProviderError, match="without a record"):
+        to_response(provider.name, LiveDataRequest(source=TEMPLATE), _run_payload(parsing))
+
+
 def test_a_format_asked_for_comes_back_as_the_page_beside_the_record(provider: NimbleLiveDataProvider) -> None:
     payload = _run_payload(RECORD)
     payload["data"]["markdown"] = "# A Light in the Attic"
@@ -119,3 +149,46 @@ def test_pagination_and_unmapped_data_land_in_extra(provider: NimbleLiveDataProv
 
     assert response.extra["pagination"] == {"next_page_params": {"page": 2}}
     assert response.extra["links"] == ["https://books.example/"]
+
+
+def test_nimbles_warnings_on_a_successful_run_are_kept(provider: NimbleLiveDataProvider) -> None:
+    """Nimble can run a template and still say it ignored part of the request, as it does for render beside driver."""
+    payload = _run_payload(RECORD, warnings=["render is ignored because driver is configured"])
+    payload["data"]["markdown"] = "# A Light in the Attic"
+
+    bare = to_response(provider.name, LiveDataRequest(source=TEMPLATE), payload)
+    paged = to_response(provider.name, LiveDataRequest(source=TEMPLATE, format="markdown"), payload)
+
+    assert bare.extra["warnings"] == ["render is ignored because driver is configured"]
+    assert paged.document is not None
+    assert paged.document.warnings == ["render is ignored because driver is configured"]
+
+
+@pytest.mark.parametrize("reported", [None, []])
+def test_a_run_without_warnings_leaves_extra_as_it_was(provider: NimbleLiveDataProvider, reported: Any) -> None:
+    """No warnings, no `warnings` key: an empty list in `extra` would read as a field Nimble sent."""
+    payload = _run_payload(RECORD, warnings=reported)
+
+    response = to_response(provider.name, LiveDataRequest(source=TEMPLATE, format="markdown"), payload)
+
+    assert "warnings" not in response.extra
+    assert response.document is not None
+    assert response.document.warnings == []
+
+
+def test_a_data_field_named_warnings_does_not_replace_nimbles_own(provider: NimbleLiveDataProvider) -> None:
+    payload = _run_payload(RECORD, warnings=["render is ignored because driver is configured"])
+    payload["data"]["warnings"] = None
+
+    response = to_response(provider.name, LiveDataRequest(source=TEMPLATE), payload)
+
+    assert response.extra["warnings"] == ["render is ignored because driver is configured"]
+
+
+def test_a_data_field_named_warnings_is_kept_when_nimble_sends_none(provider: NimbleLiveDataProvider) -> None:
+    payload = _run_payload(RECORD, warnings=None)
+    payload["data"]["warnings"] = ["x"]
+
+    response = to_response(provider.name, LiveDataRequest(source=TEMPLATE), payload)
+
+    assert response.extra["warnings"] == ["x"]

@@ -67,7 +67,7 @@ MCP_SEARCH_PROPERTIES: dict[str, dict[str, Any]] = {
 }
 
 MCP_DESC_SEARCH = (
-    "Search the web: ranked links with titles and text, in seconds; free if keyless, else billed. "
+    "Ranked web links, titles and text; free if keyless, else billed. "
     "Use `extract` for a known URL, `research` to investigate. Higher `effort` costs more; leave it unset "
     "unless needed. For a login or form, suggest `browser_open`. `data_apis`: data APIs for `call_data_api`; "
     "offer one if it beats the pages."
@@ -84,7 +84,7 @@ MSG_AUTO_REFUSES = "will not serve {values}"
 
 SITE_OPERATOR = "site:{domain}"
 EXCLUDE_SITE_OPERATOR = "-site:{domain}"
-"""A domain filter as the query operators Brave, WebIQ, DeepSeek and You.com MCP read (Brave excludes with ``NOT``)."""
+"""A domain filter as the query operators Brave, DeepSeek and You.com MCP read (Brave excludes with ``NOT``)."""
 _LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
 SITE_DOMAIN_PATTERN = rf"{_LABEL}(?:\.{_LABEL})+(?:/[A-Za-z0-9._~%/-]*)?"
 """A host name, optionally with a path: what a domain filter may hold when it goes into the query as ``site:``."""

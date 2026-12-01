@@ -21,8 +21,8 @@ your own. Both shipped sets are URL lists sampled from public pages; this
 scan carries the URLs and categories only, no ground truth.
 
 Credentials come from the repo's ``.env`` (or the environment): each
-backend's own. ``auto`` is left out, as ``benchmark_extract()`` leaves it
-out, because it would repeat a member under another name. Sent to every
+backend's own. Delegating and URL-specific backends such as ``youtube-captions``
+are left out by default, as in ``benchmark_extract()``. Sent to every
 backend unchanged, so the rows are comparable: the URL and ``--format``.
 Unset, ``--format`` lets each backend answer in markdown where it can and
 its own default where it cannot (Exa's text); named, a backend that cannot
@@ -57,7 +57,7 @@ from urls import COMBINE_KEYS, MSG_CANNOT_COMBINE, MSG_OTHER_URLS, load_urls, ur
 from urls import URL_SETS as URL_SETS
 
 from web_router import AsyncWebRouter, BenchmarkTimeoutError, ExtractBenchmarkRun
-from web_router.constants import BENCHMARK_EXCLUDED
+from web_router.constants_benchmark import BENCHMARK_EXTRACT_EXCLUDED
 from web_router.exceptions import ConfigurationError, ProviderNotInstalledError, UnsupportedFormatError
 from web_router.registry import configured_extract_providers
 from web_router.types import ExtractFormat, provider_name
@@ -205,7 +205,7 @@ def setup_of(args: argparse.Namespace) -> dict[str, Any]:
     providers = (
         explicit_providers(args.providers)
         if args.providers
-        else [p for p in configured_extract_providers() if p not in BENCHMARK_EXCLUDED]
+        else [p for p in configured_extract_providers() if p not in BENCHMARK_EXTRACT_EXCLUDED]
     )
     return {
         **urls_identity(args),

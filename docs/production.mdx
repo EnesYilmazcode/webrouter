@@ -1,6 +1,6 @@
 ---
 title: "Running in production"
-description: "Timeouts, one shared router per process, closing it, threads and event loops, logging, cooldowns after a 429, a concurrency cap and warm-up."
+description: "A go-live checklist, then timeouts, one shared router per process, closing it, threads and event loops, logging, cooldowns after a 429, a concurrency cap and warm-up."
 sidebarTitle: "Production"
 icon: "server"
 ---
@@ -22,6 +22,38 @@ def handle(query: str):
 # at shutdown
 router.close()
 ```
+
+## Checklist
+
+Before a service goes live, check each line. The rest of this page, and the
+pages it links, say why and how.
+
+- **Pin the version.** WebRouter is a developer preview and its API may
+  change before 1.0: pin an exact version (`webrouter==X.Y.Z`) and upgrade on
+  purpose, after reading the [changelog](https://github.com/Nimbleway/webrouter/blob/main/CHANGELOG.md).
+- **Keys come from your secret store.** The library reads the process
+  environment only, never a `.env` file: inject each key as an environment
+  variable. Hold a key for at least one backend of every method you call;
+  [Providers](/providers) lists each variable.
+- **Don't rely on the keyless tiers.** They are rate-limited per IP address
+  with limits that are not published, and pods behind one egress IP share
+  them. Keep them as the fallback, not the plan: see [Keyless tiers](#keyless-tiers).
+- **A timeout on every call.** Pass `timeout=` on every `search`, `extract`
+  and `answer`; otherwise one call can take minutes. See [Timeouts](#timeouts).
+- **A cap on spend.** Set a budget in dollars and seconds on each call or
+  session, and keep a spend log. See [Cost and budgets](/budgets).
+- **One router per process,** built at startup, shared, and closed at
+  shutdown. See [One router per process](#one-router-per-process) and
+  [Closing a router](#closing-a-router).
+- **A concurrency cap** with `max_concurrency=`, sized to your backends'
+  rate limits. See [Capping concurrent calls](#capping-concurrent-calls).
+- **Logging on.** Configure the `web_router` logger so a slow or failed
+  call can be explained afterwards. See [Logging](#logging).
+- **Errors handled by kind.** Catch the library's errors and act on what
+  kind of failure it was, rather than retrying everything. See
+  [Errors](/errors).
+- **Warm-up at startup** with `warmup()`, so the first request does not pay
+  for building clients. See [Warm-up](#warm-up).
 
 ## Timeouts
 
@@ -250,6 +282,62 @@ concurrent single-URL extracts send fifteen calls at once to the same backend. A
 call waits for a slot within its own `timeout`; a URL still waiting when the
 timeout runs out is a `timeout` failure. On `AsyncWebRouter` the cap applies
 per event loop.
+
+## Network access
+
+Each backend is an HTTPS API on its own host. A sandbox or a hosted agent that
+reaches the internet through an allowlisting proxy can call only the backends
+whose hosts it allows. When a proxy refuses a host, or the host does not
+resolve or refuses the connection, that hop fails with `kind`
+`network_blocked` or `unreachable`, not `upstream`, and `auto` moves on to the
+next backend, whose host may be allowed. If no backend's host was reachable,
+`auto` raises one `AllProvidersFailedError` that says so and lists the hosts in
+`blocked_hosts`; see [Errors](/errors#when-no-backend-is-reachable).
+
+The keyless backends, tried when no key is set:
+
+| Backend | Host | Serves |
+| --- | --- | --- |
+| `nimble` | `sdk.nimbleway.com` | search, extract |
+| `tavily` | `api.tavily.com` | search, extract |
+| `you-mcp` | `api.you.com` | search |
+| `exa-mcp` | `mcp.exa.ai` | search |
+| `parallel-mcp` | `search.parallel.ai` | search |
+| `keenable` | `api.keenable.ai` | search, extract |
+| `jina` | `r.jina.ai` | extract |
+| `firecrawl` | `api.firecrawl.dev` | extract |
+
+Allow at least one search host and one extract host; allowing all of them keeps
+the fallbacks. A backend you hold a key for needs its own host:
+
+| Backend | Host |
+| --- | --- |
+| `apify` | `api.apify.com` |
+| `brave` | `api.search.brave.com` |
+| `brightdata` | `api.brightdata.com` |
+| `browserbase` | `api.browserbase.com` |
+| `context` | `api.context.dev` |
+| `deepseek` | `api.deepseek.com` |
+| `exa` | `api.exa.ai` |
+| `keirolabs` | `api.keirolabs.cloud` |
+| `linkup` | `api.linkup.so` |
+| `octen` | `api.octen.ai` |
+| `oxylabs` | `realtime.oxylabs.io`, and `webapi.oxylabs.io` for live data |
+| `parallel` | `api.parallel.ai` |
+| `perplexity` | `api.perplexity.ai` |
+| `seltz` | `api.seltz.ai` |
+| `specstream` | `api.specstream.ai` |
+| `valyu` | `api.valyu.ai` |
+| `webiq` | `api.microsoft.ai` |
+| `you` | `ydc-index.io` for search, `api.you.com` for research |
+
+The browser backends need their API host (`api.anchorbrowser.io`,
+`api.browser-use.com`, `api.hyperbrowser.ai`, `api.onkernel.com`,
+`api.skyvern.com`, `api.steel.dev`) and the host of the browser connection URL
+that API hands back, such as `connect.steel.dev`. The `local`
+browser reaches the pages it opens directly, so those hosts must be allowed
+instead. A backend whose base URL you set yourself, such as `NIMBLE_BASE_URL`,
+needs that host.
 
 ## Keyless tiers
 

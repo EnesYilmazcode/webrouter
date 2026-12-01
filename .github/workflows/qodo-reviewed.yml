@@ -1,0 +1,80 @@
+name: Qodo reviewed
+
+on:
+  # Qodo edits its review comment when a review finishes.
+  issue_comment: # zizmor: ignore[dangerous-triggers] No checkout; the comment body is never read.
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions: {}
+
+jobs:
+  qodo-reviewed:
+    name: Publish qodo-reviewed for the reviewed commit
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request && github.event.sender.id == 151058649)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One waiting run per pull request. Later Qodo comments queue behind it instead of checking again.
+    concurrency: qodo-reviewed-${{ github.event.issue.number || inputs.pr }}
+    permissions:
+      pull-requests: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      QODO_API_KEY: ${{ secrets.QODO_REVIEW_READ_API_KEY }}
+      PR: ${{ github.event.issue.number || inputs.pr }}
+      API: https://sdk.qodo.ai/v2/tools
+    steps:
+      # Qodo's last comment edit can land before its API reports the review complete, so wait for it.
+      - run: |
+          url="https://github.com/$GH_REPO/pull/$PR"
+          # One request takes at most about 90 seconds, retries included.
+          qodo() { curl -sS --fail --max-time 30 --retry 3 --retry-max-time 60 -H "Authorization: Bearer $QODO_API_KEY" "$@"; }
+          publish() { gh api "repos/$GH_REPO/statuses/$1" -f state="$2" -f description="$3" -f context=qodo-reviewed -f target_url="$url" > /dev/null; }
+
+          pending=
+          # Wait up to 15 minutes. No request starts after that, so the step ends well inside the 20-minute job limit.
+          while (( SECONDS < 900 )); do
+            head=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
+            out=$(qodo "$API/get-pr-review-findings:invoke" --json "$(jq -nc --arg u "$url" '{arguments: {pr_url: $u, extended: true}}')")
+            # Qodo may answer with an operation to poll instead of the result. Give it 30 seconds; a
+            # stalled or failed operation then counts as not reviewed and the next round asks again.
+            for _ in {1..6}; do
+              id=$(jq -r '.operation_id // empty' <<< "$out")
+              [[ -n "$id" && $(jq -r '.status' <<< "$out") != completed ]] && (( SECONDS < 900 )) || break
+              sleep 5
+              out=$(qodo "$API/operations/$id")
+            done
+
+            # Done when Qodo is finished with the head commit: a finished review, or a skip. Qodo skips
+            # some commits outright, such as a merge of the base branch (status skipped), and completes a
+            # run without reviewing when it judges the change trivial (effort skip). Neither reports
+            # review_complete.
+            why=$(jq -r --arg url "$url" --arg head "$head" '.result | .review_session as $s |
+              if .pr_url != $url or $s.commit_sha != $head then empty
+              elif $s.status == "skipped" then "Qodo skipped this commit"
+              elif $s.status != "completed" then empty
+              elif $s.review_complete == true then "Qodo finished reviewing this commit"
+              elif $s.run_id != null and any(.review_runs[]?; .run_id == $s.run_id and .review_effort == "skip")
+              then "Qodo skipped this change as trivial"
+              else empty end' <<< "$out")
+            if [[ -n "$why" ]]; then
+              publish "$head" success "$why"
+              exit 0
+            fi
+            if [[ "$head" != "$pending" ]]; then
+              publish "$head" pending "Waiting for Qodo to finish reviewing this commit"
+              pending=$head
+            fi
+            sleep 15
+          done
+          echo "::error::Qodo did not finish reviewing $head in 15 minutes. Run this workflow by hand for the pull request."
+          exit 1

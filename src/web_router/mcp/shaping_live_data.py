@@ -12,6 +12,7 @@ from typing import Any
 
 from web_router.constants import MCP_MIN_FIELD_CHARS, MCP_MSG_OVERSIZED, MCP_MSG_SAMPLES_OMITTED
 from web_router.mcp.shaping import _fit, redact, render
+from web_router.mcp.shaping_fit import _leading_records
 from web_router.types_live_data import LiveDataResponse, LiveDataSource, LiveDataSourcePage
 
 
@@ -46,7 +47,9 @@ def shape_live_data_sources(page: LiveDataSourcePage, handle: str, *, budget: in
             omitted += 1
     # One note for the page, whatever the count: a note per row would itself crowd out the rows.
     extra_note = " " + MCP_MSG_SAMPLES_OMITTED.format(count=omitted, handle=handle) if omitted else ""
-    fitted = _fit(payload, templates, ("description",), handle=handle, budget=budget, extra_note=extra_note)
+    fitted = _fit(
+        payload, templates, ("description",), handle=handle, budget=budget, extra_note=extra_note, untrusted=False
+    )
     fitted["truncated"] = fitted["truncated"] or bool(omitted)
     fitted = _bounded(fitted, tuple((row, "sample_inputs") for row in templates), handle=handle, budget=budget)
     # Counted after the fit, which may have dropped rows: the count is of what is shown.
@@ -72,7 +75,7 @@ def shape_live_data_source(template: LiveDataSource, handle: str, *, budget: int
         "samples": [sample.model_dump() for sample in template.samples],
     }
     payload: dict[str, Any] = {"provider": template.provider, "source": row}
-    fitted = _fit(payload, [row], ("description",), handle=handle, budget=budget)
+    fitted = _fit(payload, [row], ("description",), handle=handle, budget=budget, untrusted=False)
     return _bounded(
         fitted, ((row, "samples"), (row, "output_schema"), (row, "input_schema")), handle=handle, budget=budget
     )
@@ -83,9 +86,9 @@ def shape_live_data(response: LiveDataResponse, handle: str, *, budget: int) -> 
 
     The records are what the caller asked for, shaped by the source's own
     schema; the page beside them, when one was asked for, is the one thing
-    long enough to cut. Records that do not fit are left out whole, with a
-    note naming the handle that holds them, and ``record_count`` still says
-    how many the run returned.
+    long enough to cut. Records that do not fit are left out whole, from the
+    end, with a note naming the handle that holds them, and ``record_count``
+    still says how many the run returned.
     """
     page = (
         {
@@ -110,6 +113,7 @@ def shape_live_data(response: LiveDataResponse, handle: str, *, budget: int) -> 
         "document": page,
     }
     fitted = _fit(payload, [page] if page is not None else [], ("content",), handle=handle, budget=budget)
+    _leading_records(fitted, handle=handle, budget=budget)
     return _bounded(fitted, ((payload, "records"),), handle=handle, budget=budget)
 
 

@@ -1,0 +1,76 @@
+name: Auto-merge
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] No checkout; PR code never runs.
+    types: [labeled, unlabeled, synchronize, edited, converted_to_draft]
+
+permissions: {}
+
+# One run at a time per pull request, in order. Without queue: max a newer run replaces a waiting one.
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number }}
+  queue: max
+
+env:
+  GH_REPO: ${{ github.repository }}
+  PR: ${{ github.event.pull_request.number }}
+
+jobs:
+  arm:
+    name: Arm when Qodo approves
+    # Off until the AUTO_MERGE_ARMING repository variable is set to "true".
+    if: >-
+      vars.AUTO_MERGE_ARMING == 'true' &&
+      github.event.action == 'labeled' && github.event.label.name == 'Qodo approved' &&
+      github.event.sender.id == 151058649 && github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    # Deployments from main only, so a workflow on another branch cannot read the App key.
+    environment: auto-merge
+    steps:
+      # An App token, so the merge still triggers the push workflows on main.
+      - uses: actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf # v2.2.1
+        id: app
+        with:
+          app-id: ${{ vars.WEBROUTER_AUTOMERGE_APP_ID }}
+          private-key: ${{ secrets.WEBROUTER_AUTOMERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      # The event may be stale by now: arm only if the PR still qualifies.
+      - run: |
+          ok=$(gh pr view "$PR" --json baseRefName,isDraft,labels --jq '.baseRefName == "main"
+            and (.isDraft | not) and any(.labels[]; .name == "Qodo approved")')
+          if [[ "$ok" != true ]]; then
+            echo "The pull request no longer qualifies; not arming."
+            exit 0
+          fi
+          gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD"
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+
+  disarm:
+    name: Disarm on push, label removal, retarget or draft
+    if: >-
+      github.event.action == 'synchronize' || github.event.action == 'converted_to_draft' ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'Qodo approved') ||
+      (github.event.action == 'edited' && github.event.changes.base.ref.from != null)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # Decide from the live state, and touch only an arm this workflow made. Disarm it when it
+      # predates this event or the pull request no longer qualifies. A late run must not switch
+      # off a newer valid arm, and an arm a person enabled is never touched.
+      - run: |
+          stale=$(gh pr view "$PR" --json autoMergeRequest,baseRefName,isDraft,labels --jq '
+            .autoMergeRequest.enabledBy.login == "app/webrouter-webby-bot"
+            and (.autoMergeRequest.enabledAt <= env.EVENT_AT
+            or .baseRefName != "main" or .isDraft or (any(.labels[]; .name == "Qodo approved") | not))')
+          if [[ "$stale" == true ]]; then
+            gh pr merge "$PR" --disable-auto
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_AT: ${{ github.event.pull_request.updated_at }}

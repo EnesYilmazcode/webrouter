@@ -3,11 +3,12 @@
 Kept apart from :mod:`web_router.mcp.shaping`, which re-exports it, so that file
 stops growing. A browse payload can carry the URL of the session the agent ran
 in, and some backends put a key in it; the rules are the ``MCP_REDACT_*`` tables
-in ``constants.py``.
+in ``constants.py`` and ``constants_mcp_redact.py``.
 """
 
 from __future__ import annotations
 
+import functools
 import re
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
@@ -16,7 +17,6 @@ from web_router.constants import (
     MCP_MSG_REDACTED,
     MCP_REDACT_DEVTOOLS_PATTERN,
     MCP_REDACT_PLURAL,
-    MCP_REDACT_QUERY_PARAMS,
     MCP_REDACT_SECRET_KEY_SUFFIXES,
     MCP_REDACT_SECRET_KEYS,
     MCP_REDACT_SESSION_ID_KEY_SUFFIXES,
@@ -26,9 +26,11 @@ from web_router.constants import (
     MCP_REDACT_URL_SESSION_WORDS,
     MCP_REDACTED,
 )
+from web_router.constants_mcp_redact import MCP_REDACT_QUERY_PARAMS
 
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+")
 _DEVTOOLS = re.compile(MCP_REDACT_DEVTOOLS_PATTERN)
+_DEVTOOLS_MARKER = "/devtools/"  # the pattern's one literal, checked before the regex scans every string
 _CAMEL_BOUNDARY = re.compile(r"([a-z0-9])([A-Z])|([A-Z]+)([A-Z][a-z])")
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -42,7 +44,7 @@ def redact(value: Any) -> tuple[Any, int]:
     connection endpoint); and any URL that is one on its face -- a websocket scheme, a userinfo part, a
     credential in its query, or a session word in its host or path. URLs are
     found inside longer strings too, because an agent's own notes can quote
-    one. The rules are the ``MCP_REDACT_*`` tables in ``constants.py``.
+    one. The rules are the ``MCP_REDACT_*`` tables in ``constants.py`` and ``constants_mcp_redact.py``.
     """
     return _redact(value, None)
 
@@ -84,11 +86,16 @@ def _redact(value: Any, context: str | None) -> tuple[Any, int]:
         return MCP_REDACTED
 
     value = _URL.sub(_replace, value)
-    value, devtools = _DEVTOOLS.subn(MCP_REDACTED, value)
+    devtools = 0
+    if _DEVTOOLS_MARKER in value:  # every match of _DEVTOOLS pins this literal, so no marker is no match
+        value, devtools = _DEVTOOLS.subn(MCP_REDACTED, value)
     return value, count + devtools
 
 
-def _classify(key: str) -> str | None:
+_CLASSIFY_CACHE_MAX_KEY = 256  # a real field name is a few words; a longer one is page payload, not a name
+
+
+def _classify_uncached(key: str) -> str | None:
     """Whether a field's name marks its contents as a credential, a session's id, a way into one, or neither."""
     words = _key_words(key)
     joined = "".join(words)
@@ -103,6 +110,21 @@ def _classify(key: str) -> str | None:
     ):
         return _SESSION
     return None
+
+
+# A snapshot repeats the same field names in every record; the tables never change.
+_classify_cached = functools.lru_cache(maxsize=4096)(_classify_uncached)
+
+
+def _classify(key: str) -> str | None:
+    """``_classify_uncached``, memoized for a realistic field name and never for a page's own long key.
+
+    The memo holds the names themselves, and an entry cap does not bound their bytes,
+    so a browse result's long keys are classified without being kept.
+    """
+    if len(key) <= _CLASSIFY_CACHE_MAX_KEY:
+        return _classify_cached(key)
+    return _classify_uncached(key)
 
 
 def _singular(word: str) -> set[str]:

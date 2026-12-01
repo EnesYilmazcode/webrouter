@@ -1,0 +1,78 @@
+---
+title: "Integrations"
+sidebarTitle: "Overview"
+description: "Connect WebRouter to agent frameworks, model tools, MCP clients, and chat apps."
+---
+
+Run WebRouter in your own application or as a self-hosted MCP server. Web
+search and page extraction can use keyless backends. You can add provider
+credentials when you need a particular backend.
+
+## Agent frameworks
+
+<Columns cols={3}>
+  <Card title="LangChain" href="/integrations/langchain" arrow>
+    {/* Unmodified light and dark lockups from https://www.langchain.com/brand-assets */}
+    <img src="/logo/integrations/langchain-light.svg" alt="" width="114" height="24" className="block dark:hidden" />
+    <img src="/logo/integrations/langchain-dark.svg" alt="" width="114" height="24" className="hidden dark:block" />
+
+    **Built-in adapter.** Add web search and page extraction to a LangChain agent. Listed in LangChain’s integration catalog.
+  </Card>
+  <Card title="LlamaIndex" href="https://pypi.org/project/llama-index-tools-webrouter/">
+    **WebRouter-maintained package.** Add search and extraction as a LlamaIndex tool spec.
+  </Card>
+  <Card title="AG2" href="https://github.com/Nimbleway/webrouter/blob/main/examples/ag2/README.md">
+    **Standalone example.** Register two asynchronous AG2 tools for keyless web search and page extraction.
+  </Card>
+  <Card title="▲ Vercel AI SDK" href="https://github.com/yogev-nimble/webrouter-vercel-ai-sdk#readme">
+    **Standalone example.** Call WebRouter over MCP from TypeScript. The example is maintained by `yogev-nimble`. Direct tool calls were tested on macOS with Node.js 22 and 26.
+  </Card>
+</Columns>
+
+## Model tools
+
+<Columns cols={2}>
+  <Card title="Claude" href="/integrations/claude" arrow>
+    **Built-in adapter.** Give a Claude agent custom tool definitions and execute its tool calls in Python.
+  </Card>
+  <Card title="OpenAI" href="/integrations/openai" arrow>
+    **Built-in adapter.** Add function tools to the Responses API or Chat Completions and execute the calls in Python.
+  </Card>
+</Columns>
+
+## Agent setup
+
+<Columns cols={2}>
+  <Card title="WebRouter MCP server" icon="server" href="/mcp-server#install-in-one-line-with-no-credentials-at-all" arrow>
+    **Self-hosted MCP setup.** Give an MCP client web tools over stdio, or run the server over HTTP for a team.
+  </Card>
+  <Card title="WebRouter Research skill" href="https://github.com/sickn33/agentic-awesome-skills/blob/main/skills/webrouter-research/SKILL.md">
+    **Community skill.** Follow a search and extraction workflow published in Agentic Awesome Skills.
+  </Card>
+</Columns>
+
+## Research agents
+
+<Card title="GPT Researcher" href="https://pypi.org/project/gpt-researcher-webrouter/">
+  **WebRouter-maintained plugin.** Install the retriever to use WebRouter for web search in a GPT Researcher run.
+</Card>
+
+## Chat apps
+
+<Columns cols={3}>
+  <Card title="Dify" href="https://marketplace.dify.ai/plugin/yogev-nimble/webrouter">
+    {/* Unmodified light and dark wordmarks from https://dify.ai/brand-guidelines */}
+    <img src="/logo/integrations/dify-light.svg" alt="" width="72" height="32" className="block dark:hidden" />
+    <img src="/logo/integrations/dify-dark.svg" alt="" width="72" height="32" className="hidden dark:block" />
+
+    **Marketplace plugin.** Install WebRouter from Dify Marketplace to add keyless You.com search and Jina page extraction to an app.
+  </Card>
+  <Card title="AstrBot" href="https://github.com/yogev-nimble/astrbot_plugin_webrouter#english">
+    **WebRouter-maintained plugin.** Add web search and page extraction to an AstrBot deployment.
+  </Card>
+  <Card title="Open WebUI" href="https://openwebui.com/posts/bc0880c9-663b-4033-ad03-9a2207c514af">
+    **Community Tool.** Install the Tool to give models search and page extraction functions in Open WebUI.
+  </Card>
+</Columns>
+
+Brand marks belong to their respective owners and are used for identification.

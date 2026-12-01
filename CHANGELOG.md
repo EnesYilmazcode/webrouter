@@ -6,6 +6,91 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); while on
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-29
+
+### Added
+
+- Added `github_read(url)` to both routers. It returns repository metadata with its README, or an issue or pull request with up to 100 conversation comments and a truncation flag.
+- `WebRouter(use_environment=False)` and its async twin ignore backend credential variables: `auto` uses backends keyed in `provider_config` plus keyless members, and a backend named without a key raises. Backend settings follow the same switch, with exclusions listed in the configuration guide (including judges, AWS region and HTTP transport settings). The default remains `True`.
+- The Dockerfile offers a `stdio` build target for MCP clients that start a container per session: `docker build --target stdio .`. The default image still serves HTTP.
+- Apify as a search and extract backend: `apify` search runs Apify Web Search (Google by default, DuckDuckGo through `provider_options`) and `apify` extract runs Apify Web Fetch, both Server Actors called over their server interface under the same `APIFY_TOKEN` as live data. Both join `auto` after its existing members.
+- MCP: `fetch_raw` takes an optional `offset` and `max_chars` and then returns one page of the payload's JSON, with `total_chars` and the `next_offset` to ask for next. A client that cuts long tool results, as Codex CLI 0.167 does at about 10 KiB, can now read a whole payload, such as a finished research run's, a page per call. Without them it returns the whole payload, as before.
+- Oxylabs extract runs on a Web API key alone (`OXYLABS_WEB_API_KEY`, or `web_api_key` in `provider_config`), over the Web API's scrape endpoint. The Web Scraper API username and password still serve when set.
+- Added the opt-in `youtube-captions` extract provider. With yt-dlp installed locally, it returns plain-text captions for public YouTube videos without an API key.
+
+### Changed
+
+- Extracting many URLs in one call no longer costs quadratically: matching returned pages to the requested URLs is linear, 9x faster at 10 URLs and about 147x at 200 URLs, with the same ownership decisions.
+- Redacting browser snapshots reuses its field-name decisions instead of recomputing them for every repeated key, about 2.3x faster on snapshots that repeat field names, with byte-identical output.
+- Redacting a page that contains no devtools URL no longer pays for the URL pattern that cannot match it: 3.1x faster per megabyte of ordinary page text, 7.8x on whitespace-free payloads and 14.6x on a megabyte of long unique values, with byte-identical output and the same replacement counts.
+- Vendor endpoint search is 8-15x faster: the same 20 queries take 47-71 ms instead of 595-723 ms on one machine. Endpoint text is tokenized once into the catalog instead of on every query; results, their order and their scores are unchanged.
+- WebIQ search sends `include_domains` and `exclude_domains` as WebIQ's `includeSites` and `excludeSites` fields instead of `site:` operators in the query, so the filters no longer reduce relevance or count toward the 1,000-character query limit. Each list takes at most 250 domains.
+- MCP: `research_status` and `browse_status` now wait up to 25 seconds (the same wait as `research` and `browse`, cut to what the budget has left) for the job to finish, and answer the moment it does. Before, each poll answered at once, so a model either polled in a tight loop or spent many turns waiting.
+- `auto` extract now tries Oxylabs when only `OXYLABS_WEB_API_KEY` is set (before, only with the Web Scraper API's username and password), so a key set for live data also serves extracts, on its quota. `OxylabsExtractProvider` now picks between two API classes; its HTTP client is on `.api`.
+
+### Fixed
+
+- The MCP server now also redacts a URL whose query carries `refresh_token`, `id_token`, `client_secret`, `secret`, `password`, `passwd`, `private_key` or `access_key`. Matching uses the whole parameter name and ignores case, hyphens and underscores. A `pageToken` link is kept.
+- Data API HTTP errors now report `status_code` and the matching `kind` and `retryable` values. HTTP 401, 403 and 404 errors are no longer marked retryable.
+- `live_data` on Nimble now returns every record of a template that extracts a listing, one per item in `records`, instead of failing with "answered without a record" on a successful run.
+- A page a batching extract backend returned under a rewritten URL (a trailing slash, another case) is no longer also listed in `failures` when the same answer left another URL out; only the URL that got no page is reported.
+- Nimble research without trust: a numbered list item (`1.` or `1)`) quoted in a citation's `extra["answer_passages"]` no longer keeps its number, matching how a bulleted item drops its `-` or `*`.
+- Nimble live data runs now keep the warnings Nimble reports on a successful run, such as an option it ignored, in `LiveDataResponse.extra["warnings"]` and, when a format was asked for, on `document.warnings`, instead of only in `raw`.
+- You.com search refuses more than 500 `include_domains` or 5,000 `exclude_domains` before sending, instead of failing on You.com's unexplained 422; `auto` passes You.com over for such a call.
+
+## [0.16.0] - 2026-11-26
+
+### Added
+
+- MCP results that carry web content, `fetch_raw`, `call_data_api` and the browser actions that show a page included, now start with `"origin": "web page"`, so a model reads the page text as the web's, not the tool's.
+- A call that every backend failed because this machine's proxy or firewall refused their hosts, or could not reach them, now says so: `ProviderError.kind` is `network_blocked` or `unreachable`, `AllProvidersFailedError` names the hosts to allow in `blocked_hosts`, and the CLI's error JSON adds `kind`, `hops` and `blocked_hosts`.
+- Firecrawl now searches as well as extracts: `search(provider="firecrawl")` calls its `/v2/search`, maps `max_results` and `search_depth` (`lite`, or `deep` for each result's page as markdown), and runs keyless with `allow_keyless`. `auto` appends it after the keyless tier when `FIRECRAWL_API_KEY` is set.
+- New opt-in `obscura` extract backend: runs the open-source Obscura headless browser on your machine, so pages that only render in JavaScript can be read with no key, no Chromium and no vendor call. Name it with `provider="obscura"` once the binary is on `PATH` or in `OBSCURA_PATH`; it is in no `auto` chain.
+- Data API catalog: VPNDetection, with 2 read-only endpoints (single and batch IP lookups) for VPN, Tor and relay detection, written from its own API documentation and called live; its free plan answers single lookups without a key.
+- Estimated prices for six search tiers at the `fast` depth (Exa `exa-lite` and `exa-deep-lite`, Parallel `parallel-turbo` and `parallel-advanced`, Keenable `keenable-realtime` and `keenable-pro`), and for `exa:exa-lite` itself, so a cost cap can admit them.
+- Data API catalog: SearchApi, with 13 read-only endpoints (Google web, News, Maps, Shopping, Images, Videos, Scholar, Jobs, Trends and Autocomplete, Bing, YouTube and Amazon search), each written from the vendor's own documentation; the Google web search was called live.
+- `router="data-driven"`, an experimental keyless router that ranks web methods and providers from bundled data, with no routing model call: it picks search, extract or research (browse only with `router_config={"browse": True}`) from labelled requests keyed on five prompt features. Its tables ship as a versioned release (0.1.3), named in each decision's reason.
+- Two search tiers you can pin or route to: `exa:exa-lite` (Exa's `lite` type, which `effort="low"` already sends) and `keenable:keenable-pro` (Keenable's `pro` mode, its default, named outright).
+- Experimental: a router's `extra_modes` maps search backends to extra candidate mode ids, including tier-at-depth combinations such as `parallel-turbo+fast`. Local routers can request extras without `route_modes`; remote routers still need their own `route_modes=True`. A caller's `route_modes=False` turns all modes off.
+
+### Changed
+
+- `WebRouter(provider)` and `AsyncWebRouter(provider)` now check the id when built: a mode typo (`"exa:exa-instnat"`) raises `InvalidParameterError`, and an id naming a method that does not serve its backend (`"extract:parallel"`) raises `ProviderNotFoundError`, not on first use. `check_provider_id(provider_id, tool=None)` runs the same check without building a router.
+- No router is attached by default any more (it was `rules`): `plan()`, `run()` and the MCP server's `web_run` search every prompt unless you attach one, so a URL in the prompt is no longer extracted. Pass `router="data-driven"`, or set `WEB_ROUTER_MCP_ROUTER=data-driven`, to pick the method from the trained table; it can plan billed research.
+- MCP: a finished `research` run's result may now be five times `WEB_ROUTER_MCP_MAX_CHARS` (40,000 characters by default), with three quarters for the report. Before, a report of any length reached the model as its first 4,000 characters, and the rest only through `fetch_raw`'s untouched payload.
+- `webrouter providers` shows what `auto` can run without a key and, for a method with nothing configured, the variables that would enable it; research and browse list no backend when no key serves them. Adds `webrouter --version`.
+- Under `auto`, extract now tries the next backend when a page is a tracking pixel or a redirect to another site; an off-site page comes back with its warning when no later backend reads the URL. A named provider keeps both as documents with warnings, and a near-empty page stays a document with its warning.
+- Plain `pip install webrouter` now runs keyless search and extract: httpx and the Nimble and Tavily SDKs are in the base install, and the `search`, `extract`, `research`, `answer`, `remote` and `vendors` extras add nothing more.
+- **Breaking (MCP):** the default is slim, `load_env` is off and private browser destinations are refused. Restore with `WEB_ROUTER_MCP_PROFILE=full`, `WEB_ROUTER_MCP_LOAD_ENV=remember` and `WEB_ROUTER_MCP_PRIVATE_URLS=on`. Tools with no configured backend stay hidden in every profile; name them in `WEB_ROUTER_MCP_TOOLS` to list them anyway.
+- A search result's `description` is now the backend's own short snippet, or at most 500 characters taken from the body when the backend sends none; the full text is only in `content`, no longer repeated in `description`.
+- Breaking: `FIRECRAWL_BASE_URL`, `FIRECRAWL_EXTRACT_PATH`, `FIRECRAWL_API_KEY_PREFIX`, `FIRECRAWL_EXTRACT_FORMATS` and `FIRECRAWL_EXTRACT_DEFAULT_FORMAT` move from `web_router.constants` to `web_router.constants_firecrawl`.
+- The `data-driven` router's cost-order reasons now say they use benchmark prices. `prefer="cheap"` and the quality line use the provider table's prices; budget eligibility still uses the library price list, including page text. The guide states the difference and its Exa lite/Parallel advanced example.
+- The `data-driven` router now orders measured search candidates from its provider table in `plan()`, `run()` and MCP `web_run`. `prefer` selects the cost or speed line; `route_modes=False` leaves the default order when fewer than two measured rows remain. Use `route_tools=("search",)` to order plain `search()` calls too.
+- Resolve each navigated host once, reusing short-lived DNS answers and sharing in-flight lookups across the many requests of one page load.
+
+### Deprecated
+
+- The `rules` router is deprecated, retained for one release, then removed in the following release. `router="rules"` and `WEB_ROUTER_MCP_ROUTER=rules` keep their old behavior and warn when built. Use `router="data-driven"`, `router=None` (the default) for a plain search plan, or start a custom router from `examples/router_rules.py`.
+
+### Fixed
+
+- Valyu search no longer drops a structured dataset result's content: rows such as stock prices, which are not text, now stay in the result's `extra["content"]` instead of reaching only `raw`.
+- Parallel research now escapes the run id in its status and result paths, as every other job provider already did, so an id holding `/`, `?` or `#` can no longer send the poll to a different Parallel endpoint.
+- `extract()` no longer sends explicit non-HTTP(S) URLs, scheme-relative URLs, or hostless HTTP(S) URLs to backends. Mixed batches keep their valid results and report refused inputs as failures. A call with only refused inputs raises `InvalidParameterError`; bare domains still pass through.
+- An extracted page whose backend returned no title now gets one from the HTML `<title>`, then `og:title`, then the first heading; a title the backend sent is kept.
+- MCP backend-call errors, including a call's deadline, now start with `"origin": "web page"` before text that may quote a remote response. Error flags, kinds, retry advice and credential redaction are preserved; local argument errors keep their existing text.
+- With `route_modes` or `extra_modes`, a vendor mode its backend refuses for the request, such as Parallel's `low` effort beside an `include_domains` entry with a path, is now dropped from the candidates with why, so a routed search moves on to the next attempt instead of raising `UnsupportedParameterError`.
+- Nimble search keeps each result's `entities`, the company or creator records `focus="company"` and `focus="creators"` return, and any other field it does not map in `SearchResult.extra`, instead of leaving them only in `raw`.
+- Nimble search refuses `recency` at `search_depth="lite"`, which does not filter by it, instead of returning unfiltered results. Ask for `fast` or `deep`, or leave `recency` unset; `auto` passes Nimble over for such a call.
+- CLI JSON arguments loaded with `@path` now accept UTF-8 files with a byte order mark.
+- You.com search refuses an `include_domains` or `exclude_domains` entry with a path (`github.com/python`), as You.com MCP already did. You.com matches either list on the host alone, so the path was ignored: an include searched the whole host and an exclude dropped it. `auto` passes You.com over for such a call.
+
+### Security
+
+- url_policy="public_only" (on by default for the MCP server's extract, browse, live_data and web_run) now resolves a host name and refuses it when any answer is a private, loopback or cloud metadata address, so a public name that points inside the network is no longer sent to a backend.
+- The MCP server no longer keeps the connection URL and session id of every browser session it ever opened; a session's values are masked while it is open and dropped once it ends.
+- The MCP browser now refuses a URL whose authority a browser could read differently from the guard (a backslash, @ or % there), such as http://169.254.169.254\@example.com/. A space in a URL's path or query no longer gets it refused.
+
 ## [0.15.0] - 2026-11-24
 
 ### Added

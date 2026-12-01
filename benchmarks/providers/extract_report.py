@@ -7,7 +7,7 @@ from typing import Any
 
 from _common import APART, MIN_GROUP, _p, _s
 
-from web_router.constants import BENCHMARK_EXCLUDED
+from web_router.constants_benchmark import BENCHMARK_EXTRACT_EXCLUDED
 
 
 def recommended_order(summary: dict[str, Any]) -> list[tuple[str, bool | None]]:
@@ -19,11 +19,12 @@ def recommended_order(summary: dict[str, Any]) -> list[tuple[str, bool | None]]:
     delegates to the others, so as a chain member ``auto`` would be a second
     ``auto`` on the default order and ``max`` would race its own members
     instead of following the measured order. So is a backend that returned
-    nothing at all. A backend is behind only when its 95% interval
+    nothing at all, and so are URL-specific backends such as ``youtube-captions``.
+    A backend is behind only when its 95% interval
     stops short of the best one's; ``None`` marks the best itself.
     """
     overall = summary["overall"]
-    plain = [p for p in summary["setup"]["providers"] if p not in BENCHMARK_EXCLUDED and overall[p]["returned"]]
+    plain = [p for p in summary["setup"]["providers"] if p not in BENCHMARK_EXTRACT_EXCLUDED and overall[p]["returned"]]
     ranked = sorted(plain, key=lambda p: -(overall[p]["with_text_rate"] or 0.0))
     if not ranked:
         return []

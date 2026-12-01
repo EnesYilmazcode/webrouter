@@ -41,13 +41,26 @@ def test_the_catalog_tab_lists_every_page_by_category_collapsed(site: Path) -> N
         assert (site / f"{page}.mdx").is_file()
 
 
-def test_the_docs_have_two_tabs_and_the_navbar_is_unchanged() -> None:
+def test_the_docs_tabs_and_navbar() -> None:
     config = json.loads((DOCS / "docs.json").read_text(encoding="utf-8"))
-    assert [tab["tab"] for tab in config["navigation"]["tabs"]] == ["Documentation", TAB]
+    assert [tab["tab"] for tab in config["navigation"]["tabs"]] == ["Documentation", "Integrations", TAB]
     assert all("label" not in link for link in config["navbar"]["links"])
     methods = next(g for g in config["navigation"]["tabs"][0]["groups"] if g["group"] == "Methods")["pages"]
     assert methods.index("vendors") == methods.index("live-data") + 1
     assert methods.index("browser") == methods.index("vendors") + 1
+
+
+def test_the_built_integrations_tab_serves_existing_guide_routes(site: Path) -> None:
+    config = json.loads((site / "docs.json").read_text(encoding="utf-8"))
+    tabs = config["navigation"]["tabs"]
+    tab = next(tab for tab in tabs if tab["tab"] == "Integrations")
+    pages = [page for group in tab["groups"] for page in group["pages"]]
+    assert pages[0] == "integrations/overview"
+    for route in ("integrations", "integrations/langchain", "integrations/claude", "integrations/openai", "mcp-server"):
+        assert route in pages
+        assert not any(redirect["source"] == f"/{route}" for redirect in config.get("redirects", []))
+    for page in pages:
+        assert (site / f"{page}.mdx").is_file()
 
 
 def test_the_committed_docs_are_left_untouched(site: Path) -> None:

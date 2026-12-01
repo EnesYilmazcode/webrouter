@@ -17,8 +17,9 @@ import pytest
 
 from tests.conftest import billing_aware
 from web_router import WebRouter
-from web_router.constants import ENV_BY_PROVIDER, EXTRACT_ENV_BY_PROVIDER, PROVIDER_LITEPARSE
+from web_router.constants import ENV_BY_PROVIDER, EXTRACT_ENV_BY_PROVIDER, PROVIDER_LITEPARSE, PROVIDER_OBSCURA
 from web_router.exceptions import UnsupportedParameterError
+from web_router.providers.obscura import obscura_installed
 from web_router.registry import (
     available_extract_providers,
     available_providers,
@@ -172,27 +173,29 @@ def test_every_effort_level_is_served(provider: str, effort: str) -> None:
 
 
 def _extractors(body_format: str | None = None) -> list:
-    """Every web extract provider that can return ``body_format``, marked to skip without its keys.
+    """General-page extract providers serving ``body_format``, marked to skip without their keys.
 
     LiteParse reads documents, not pages; its live test is in ``tests/providers/test_liteparse.py``.
     """
     return [
         pytest.param(
             name,
-            marks=pytest.mark.skipif(
-                any(not os.getenv(env_var) for env_var in env_vars),
-                reason=f"{' / '.join(env_vars)} not set",
-            ),
+            marks=[
+                pytest.mark.skipif(
+                    any(not os.getenv(env_var) for env_var in env_vars), reason=f"{' / '.join(env_vars)} not set"
+                ),
+                pytest.mark.skipif(name == PROVIDER_OBSCURA and not obscura_installed(), reason="no obscura binary"),
+            ],
             id=name,
         )
         for name, env_vars in EXTRACT_ENV_BY_PROVIDER.items()
-        if name != PROVIDER_LITEPARSE
+        if name not in (PROVIDER_LITEPARSE, "youtube-captions")
         and (body_format is None or body_format in get_extract_provider_class(name).supported_formats)
     ]
 
 
 def test_every_builtin_extract_provider_is_covered_here() -> None:
-    """A new extract provider must be added to this file, not just to the registry."""
+    """Every built-in extract provider is represented in the credential table."""
     assert set(EXTRACT_ENV_BY_PROVIDER) == set(available_extract_providers())
 
 

@@ -25,6 +25,7 @@ Runnable scripts, roughly in the order worth reading them.
 | [`error_handling.py`](error_handling.py) | Every exception and what to do about each | no |
 | [`search_depth.py`](search_depth.py) | `lite` / `fast` / `deep` measured across backends | no |
 | [`custom_provider.py`](custom_provider.py) | Adding your own backend, against Wikipedia's open API | no |
+| [`ag2/release_notes.py`](ag2/release_notes.py) | Two asynchronous AG2 tools: keyless search and extraction of official Python release notes | no |
 | [`async_search.py`](async_search.py) | `AsyncWebRouter`, several queries at once | Nimble |
 | [`compare_providers.py`](compare_providers.py) | `benchmark()`: one query across every usable backend, with latency and result counts | no |
 | [`compare_extract_providers.py`](compare_extract_providers.py) | `benchmark_extract()`: one URL across every usable extract backend, with latency and what came back | no |

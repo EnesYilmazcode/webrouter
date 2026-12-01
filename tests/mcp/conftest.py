@@ -12,6 +12,8 @@ import pytest
 # Every module here drives the server, which is the mcp extra's.
 pytest.importorskip("mcp", reason="mcp extra not installed")
 
+from tests.mcp.env_helpers import OPENED_UP
+from tests.mcp.switch_fixtures import all_runnable, every_tool_named, opened_up  # noqa: F401 -- fixtures
 from tests.routing_helpers import MEMBERS, TOOLS
 from tests.routing_helpers import member as _member
 from web_router import prices
@@ -21,6 +23,8 @@ from web_router.constants import (
     ENV_MCP_ENV_FILE,
     ENV_XDG_CONFIG_HOME,
 )
+from web_router.constants_data_driven import DATA_DRIVEN_ROUTER_NAME
+from web_router.constants_mcp import ENV_MCP_ROUTER
 from web_router.constants_mcp_env import MCP_ENV_SWITCHES
 from web_router.mcp.env_credentials import credential_variables
 from web_router.mcp.http_transport import HTTP_OFF_SWITCHES, http_env_defaults
@@ -75,6 +79,13 @@ def no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def no_local_extract(monkeypatch: pytest.MonkeyPatch, no_keys: None) -> None:
+    """Test an install with no credentials or optional extract executables."""
+    monkeypatch.setattr("web_router.providers.obscura.obscura_installed", lambda: False)
+    monkeypatch.setattr("web_router.providers.youtube_available.captions_installed", lambda: False)
+
+
+@pytest.fixture
 def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_keys: None) -> Path:
     """A home directory of the test's own, an empty working directory, and no ``WEB_ROUTER_ENV_FILE``.
 
@@ -87,7 +98,7 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_keys: None
     work.mkdir()
     for name, value in home_variables(home).items():
         monkeypatch.setenv(name, value)
-    for name in (ENV_MCP_ENV_FILE, *MCP_ENV_SWITCHES):
+    for name in (ENV_MCP_ENV_FILE, *(name for name in MCP_ENV_SWITCHES if name not in OPENED_UP)):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(work)
     return home
@@ -156,6 +167,11 @@ def routed(ceiling: Budget | None = None, **environ: str) -> WebRouterTools:
     if ceiling is not None:
         routing = McpRouting(router=routing.router, router_name=routing.router_name, ceiling=ceiling)
     return WebRouterTools(routing.build(provider_config=CONFIG), routing=routing, research_wait=0.0)
+
+
+def data_driven() -> WebRouterTools:
+    """A session over the fake members with the operator's router set to ``data-driven``: none is the default."""
+    return routed(**{ENV_MCP_ROUTER: DATA_DRIVEN_ROUTER_NAME})
 
 
 async def outcome(tools: WebRouterTools, name: str, **arguments: Any) -> tuple[bool, Any]:

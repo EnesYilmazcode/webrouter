@@ -32,7 +32,7 @@ ENV_CLOSE = "# --- /Data APIs ---"
 def auth_label(vendor: Vendor) -> str:
     """How a vendor authenticates, in a few words: "key in header", "OAuth refresh token", "none"."""
     if vendor.auth.oauth2 is not None:
-        return "OAuth refresh token"
+        return "OAuth client credentials" if vendor.auth.oauth2.grant == "client_credentials" else "OAuth refresh token"
     if vendor.auth.basic is not None:
         return "HTTP Basic"
     if not vendor.auth.credentials:
@@ -47,9 +47,15 @@ def _counts(vendor: Vendor) -> str:
     return f"{reads} read" + (f", {writes} write" if writes else "")
 
 
-def _verified(vendor: Vendor) -> str:
+def verification(vendor: Vendor) -> tuple[str, str]:
+    """('live' or 'docs', ISO date): live when any endpoint was matched by a real call."""
     live = [endpoint.verified.live for endpoint in vendor.endpoints if endpoint.verified.live]
-    return f"live {max(live)}" if live else f"docs {vendor.curated}"
+    return ("live", max(live)) if live else ("docs", vendor.curated)
+
+
+def _verified(vendor: Vendor) -> str:
+    status, date = verification(vendor)
+    return f"{status} {date}"
 
 
 def markdown_table(catalog: VendorCatalog) -> str:

@@ -43,6 +43,7 @@ from web_router.types_page import PageLoadState as PageLoadState
 from web_router.types_page import PageSnapshot as PageSnapshot
 from web_router.types_page import PageState as PageState
 from web_router.types_page import Screenshot as Screenshot
+from web_router.types_provider import Provider as Provider
 
 ExtractFormat = Literal["markdown", "html", "text"]
 """Which representation of a page to return.
@@ -55,67 +56,6 @@ Backends do not all offer all three: one that cannot produce the format you aske
 :class:`~web_router.exceptions.UnsupportedFormatError` rather than returning a different one under the same name.
 See the format table at https://docs.webrouter.net/extract#formats
 """
-
-
-class Provider(str, Enum):
-    """The providers built into web-router.
-
-    Every argument that names a provider also accepts a plain string; this exists so the built-in names are
-    discoverable from an editor rather than remembered. Backends added with :func:`web_router.register_provider`
-    are named by string, which is why the string form is never going away.
-
-    Not every name serves every method: ``oxylabs``, ``brightdata``, ``firecrawl`` and ``jina`` extract but do not
-    search, and most search backends do not extract. ``steel``, ``browserbase``, ``hyperbrowser``, ``anchor``,
-    ``kernel`` and ``local`` only open browser sessions, ``browser-use`` and ``skyvern`` only run browse tasks, and
-    ``apify`` only runs live data. :func:`web_router.available_providers` and its per-method counterparts list each
-    method's own set. ``auto`` serves every method by trying its backends in turn; ``max`` serves extract alone, by
-    trying every backend at once and returning the first document back.
-    """
-
-    NIMBLE = "nimble"
-    TAVILY = "tavily"
-    YOU = "you"
-    BRAVE = "brave"
-    EXA = "exa"
-    PARALLEL = "parallel"
-    PERPLEXITY = "perplexity"
-    LINKUP = "linkup"
-    SELTZ = "seltz"
-    WEBIQ = "webiq"
-    OCTEN = "octen"
-    KEIROLABS = "keirolabs"
-    KEENABLE = "keenable"
-    DEEPSEEK = "deepseek"
-    VALYU = "valyu"
-    SPECSTREAM = "specstream"
-    AGENTCORE = "agentcore"
-    YOU_MCP = "you-mcp"
-    EXA_MCP = "exa-mcp"
-    PARALLEL_MCP = "parallel-mcp"
-    EXA_LITELLM = "exa-litellm"
-    TAVILY_LITELLM = "tavily-litellm"
-    PARALLEL_LITELLM = "parallel-litellm"
-    OXYLABS = "oxylabs"
-    BRIGHTDATA = "brightdata"
-    FIRECRAWL = "firecrawl"
-    JINA = "jina"
-    LITEPARSE = "liteparse"
-    LLAMAPARSE = "llamaparse"
-    STEEL = "steel"
-    BROWSERBASE = "browserbase"
-    HYPERBROWSER = "hyperbrowser"
-    ANCHOR = "anchor"
-    KERNEL = "kernel"
-    SKYVERN = "skyvern"
-    LOCAL = "local"
-    APIFY = "apify"
-    BROWSER_USE = "browser-use"
-    AUTO = "auto"
-    MAX = "max"
-
-    # A str-mixin enum otherwise renders as "Provider.NIMBLE" in f-strings and
-    # str(), which would reach users through error messages and `raw` payloads.
-    __str__ = str.__str__
 
 
 def provider_name(provider: str | Provider) -> str:
@@ -224,8 +164,8 @@ class SearchResult(BaseModel):
     description: str = Field(
         default="",
         description=(
-            "A snippet-length summary: the provider's own when it gives one, otherwise "
-            "the head of the page body so the field means the same thing everywhere."
+            "A snippet of at most 500 characters: the backend's own when it sends one, otherwise the head of "
+            "the page body. Each backend's mapping cuts it, so it never repeats the full text in `content`."
         ),
     )
     content: str = Field(
@@ -276,7 +216,7 @@ class ExtractedDocument(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     url: str
-    title: str = Field(default="", description="The page title, when the provider returned one.")
+    title: str = Field(default="", description="The page title, from the provider or the page's title, og:title or H1.")
     content: str = Field(default="", description="The page body, in the representation :attr:`format` names.")
     format: ExtractFormat | None = Field(
         default=None,

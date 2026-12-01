@@ -6,8 +6,9 @@ name: CI
 #
 # The full set (every supported Python, the import, hygiene and build checks)
 # runs only for main: pushes to it and pull requests into it. Anything else, such
-# as a pull request into an integration branch, runs one job, `CI`: lint, types
-# and the unit tests on the oldest supported Python, plus the credential scan.
+# as a pull request into an integration branch, runs `CI`: lint, types and
+# unit tests on the oldest supported Python, plus the credential scan.
+# A targeted Windows job also checks caption downloader cleanup.
 
 on:
   push:
@@ -73,8 +74,61 @@ jobs:
           name: coverage
           path: coverage.xml
 
+  caption-changes:
+    name: Caption platform scope
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify "$BASE^{commit}" >/dev/null 2>&1; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Run for the caption code and its tests, for the registry that decides whether a base
+          # install imports it, shared constants/types/settings it uses, and a pywin32 dependency change.
+          jobs() { git show "$1:.github/workflows/ci.yml" 2>/dev/null | awk '/^jobs:/ { in_jobs = 1; keep = 0 } in_jobs && /^  [a-z]/ { keep = /^  (caption-changes|windows-captions):/ } !in_jobs || keep'; }
+          run=false
+          if ! git diff --quiet "$BASE" HEAD -- 'src/web_router/providers/youtube_*.py' src/web_router/constants_youtube_captions.py 'tests/providers/test_youtube_*.py' tests/youtube_process_helpers.py src/web_router/registry.py src/web_router/registry_configured.py src/web_router/constants.py src/web_router/types.py; then
+            run=true
+          elif [ "$(jobs "$BASE")" != "$(jobs HEAD)" ]; then
+            run=true
+          elif git diff -U0 "$BASE" HEAD -- pyproject.toml uv.lock requirements.txt requirements-dev.txt | grep -qiE '^[-+].*pywin32'; then
+            run=true
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  windows-captions:
+    needs: caption-changes
+    if: needs.caption-changes.outputs.run == 'true'
+    name: YouTube process cleanup (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Base install without extract imports cleanly
+        run: uv run --isolated --no-project --with . python -c "import importlib.util, web_router; assert importlib.util.find_spec('win32api') is None; web_router.configured_extract_providers(); print(web_router.__version__)"
+      - run: uv sync --extra extract --dev
+      - name: Native Windows downloader ownership
+        run: uv run pytest tests/providers/test_youtube_windows.py tests/providers/test_youtube_output.py tests/providers/test_youtube_lifecycle.py -q
+
   import-without-extras:
-    name: Imports with no providers installed
+    name: Base install imports and setup errors
     if: ${{ github.ref == 'refs/heads/main' || github.base_ref == 'main' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     steps:
@@ -89,43 +143,36 @@ jobs:
           uv venv /tmp/base
           uv pip install --python /tmp/base/bin/python .
 
-      - name: Base import must not require any provider SDK
-        # Providers are optional extras and resolve lazily. Importing the
-        # package, listing providers and building a router must all work
-        # without any SDK installed; only reaching for one may fail, and it
-        # must fail with an actionable error rather than an ImportError.
+      - name: Base install fails actionably without optional extras or keys
+        # Core includes the keyless backends. Optional providers and missing
+        # credentials must still fail actionably, without making network calls.
         run: |
           /tmp/base/bin/python - <<'PY'
+          import os
+
           import web_router
-          from web_router.providers import SearchProvider  # must not pull in httpx
+          from web_router.providers import SearchProvider
 
           assert "tavily" in web_router.available_providers()
-          router = web_router.WebRouter("tavily")  # lazy: no SDK needed yet
 
           try:
-              router.search("anything")
+              with web_router.WebRouter("agentcore") as router:
+                  router.search("anything")
           except web_router.ProviderNotInstalledError as exc:
+              assert "webrouter[aws]" in str(exc)
               print(f"correctly reported: {exc}")
           else:
-              raise SystemExit("expected ProviderNotInstalledError without the extra installed")
+              raise SystemExit("expected ProviderNotInstalledError without the aws extra")
 
-          # The default provider is `auto`, whose members are all optional too.
-          # With nothing installed it must still fail actionably rather than
-          # with an ImportError from inside the chain.
+          os.environ.pop("TAVILY_API_KEY", None)
           try:
-              web_router.WebRouter().search("anything")
-          except web_router.ProviderNotInstalledError as exc:
-              print(f"auto correctly reported: {exc}")
+              with web_router.WebRouter("tavily") as router:
+                  router.search("anything")
+          except web_router.ConfigurationError as exc:
+              assert "TAVILY_API_KEY" in str(exc)
+              print(f"correctly reported: {exc}")
           else:
-              raise SystemExit("expected auto to report a missing extra")
-
-          # HttpSearchProvider needs httpx, so it must stay deferred here.
-          try:
-              web_router.providers.HttpSearchProvider
-          except (AttributeError, ModuleNotFoundError):
-              print("HttpSearchProvider correctly deferred")
-          else:
-              raise SystemExit("HttpSearchProvider imported httpx into the base package")
+              raise SystemExit("expected ConfigurationError without a Tavily key")
           PY
 
   hygiene:
@@ -202,7 +249,7 @@ jobs:
   ci-ok:
     name: CI
     if: always()
-    needs: [lint, test, import-without-extras, hygiene, build]
+    needs: [lint, test, import-without-extras, hygiene, build, caption-changes, windows-captions]
     runs-on: ubuntu-latest
     steps:
       # One stable check to mark as required in branch protection. Off main it

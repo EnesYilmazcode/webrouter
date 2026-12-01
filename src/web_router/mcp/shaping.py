@@ -5,11 +5,11 @@ nothing is thrown away -- full page bodies, and the backend's untouched payload 
 model's context that rule stops being a virtue: a single deep search can be larger than the window it is
 being read in.
 
-So a shaped result keeps the fields a reader acts on, cuts long text at a word
-boundary with a visible marker, never inlines ``raw``, and says in the result
-itself that it was shortened and which handle gets the rest. Nothing is lost --
-the whole payload stays in the session's :class:`HandleStore` until it is
-evicted, and ``fetch_raw`` hands it back verbatim.
+So a shaped result keeps the fields a reader acts on, marks web text as untrusted,
+cuts long text at a word boundary with a visible marker, never inlines ``raw``,
+and says in the result itself that it was shortened and which handle gets the
+rest. Nothing is lost -- the whole payload stays in the session's
+:class:`HandleStore` until it is evicted, and ``fetch_raw`` hands it back verbatim.
 
 Browse is the one exception to "verbatim". A task payload can carry the URL of the session the agent
 ran in, and some backends put a key in it, so a browse result -- shaped or raw -- goes through
@@ -18,10 +18,9 @@ ran in, and some backends put a key in it, so a browse result -- shaped or raw -
 
 from __future__ import annotations
 
-import json
 import os
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from web_router.constants import (
@@ -30,16 +29,14 @@ from web_router.constants import (
     MCP_HANDLE_LIMIT,
     MCP_HANDLE_TEMPLATE,
     MCP_MAX_RESPONSE_CHARS,
-    MCP_MIN_FIELD_CHARS,
-    MCP_MSG_DROPPED,
-    MCP_MSG_TRUNCATED,
-    MCP_TRUNCATION_MARKER,
-    MCP_WORD_SEARCH_WINDOW,
 )
-from web_router.constants_mcp_context import MCP_EMPTY_VALUES, MCP_JSON_SEPARATORS
+from web_router.constants_mcp_context import MCP_BUDGET_FACTOR_BY_TOOL, MCP_EMPTY_VALUES, MCP_RESEARCH_ANSWER_SHARE
 from web_router.mcp.redaction import redact as redact  # re-exported: callers import it from here
 from web_router.mcp.redaction import redaction_note as redaction_note
 from web_router.mcp.shaping_cost import cost_fields
+from web_router.mcp.shaping_fit import _fit as _fit
+from web_router.mcp.shaping_fit import render as render
+from web_router.mcp.shaping_fit import truncate as truncate
 from web_router.providers.base import BrowseJob, ResearchJob
 from web_router.types import (
     BrowseResponse,
@@ -64,12 +61,9 @@ def max_response_chars() -> int:
     return chars if chars > 0 else MCP_MAX_RESPONSE_CHARS
 
 
-def render(payload: Any) -> str:
-    """Serialize a shaped result the way the tool returns it.
-
-    The budget is measured with it too, so the cap counts the characters that reach the client.
-    """
-    return json.dumps(payload, separators=MCP_JSON_SEPARATORS, ensure_ascii=False, default=str)
+def result_budget(tool: str) -> int:
+    """How large one shaped result of ``tool`` may be: :func:`max_response_chars`, times the tool's factor."""
+    return max_response_chars() * MCP_BUDGET_FACTOR_BY_TOOL.get(tool, 1)
 
 
 def compact(row: dict[str, Any], *, whole: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -84,19 +78,6 @@ def compact(row: dict[str, Any], *, whole: tuple[str, ...] = ()) -> dict[str, An
         for key, value in row.items()
         if value is not None and (key in whole or value not in MCP_EMPTY_VALUES)
     }
-
-
-def truncate(text: str, limit: int) -> str:
-    """Cut ``text`` to ``limit`` characters at a word boundary, marking where it was cut."""
-    if len(text) <= limit:
-        return text
-    head = text[:limit]
-    # Only a boundary near the cut will do: honouring one further back would
-    # throw away text that fits, which is a worse trade than a split word.
-    boundary = head.rfind(" ", limit - MCP_WORD_SEARCH_WINDOW)
-    if boundary > 0:
-        head = head[:boundary]
-    return head.rstrip() + MCP_TRUNCATION_MARKER
 
 
 @dataclass
@@ -119,6 +100,8 @@ class Record:
     tool: str
     raw: Any = None
     job: ResearchJob | BrowseJob | None = None
+    pages: Any = field(default=None, repr=False, compare=False)
+    """``fetch_raw``'s masked JSON of ``raw``, kept while it is read in pages (:mod:`web_router.mcp.raw_tool`)."""
 
 
 class HandleStore:
@@ -217,9 +200,9 @@ def shape_extract(response: ExtractResponse, handle: str, *, budget: int) -> dic
     return _fit(payload, documents, ("content",), handle=handle, budget=budget)
 
 
-def _cut_answer(text: str | None, budget: int) -> str | None:
+def _cut_answer(text: str | None, budget: int, share: float = MCP_ANSWER_SHARE) -> str | None:
     """A written answer cut to its share of the budget; ``None`` or ``""`` as it came."""
-    return truncate(text, int(budget * MCP_ANSWER_SHARE)) if text else text
+    return truncate(text, int(budget * share)) if text else text
 
 
 def _citation_rows(citations: list[Citation]) -> list[dict[str, Any]]:
@@ -235,9 +218,11 @@ def shape_research(response: ResearchResponse, handle: str, *, budget: int) -> d
 
     ``structured`` is left alone: it is the object the caller's own schema
     asked for, and trimming it would hand back something that no longer
-    validates against the schema they supplied.
+    validates against the schema they supplied. The report takes most of
+    the budget: it is what the run was paid for, and its citations' snippets
+    are cut first.
     """
-    answer = _cut_answer(response.answer, budget)
+    answer = _cut_answer(response.answer, budget, MCP_RESEARCH_ANSWER_SHARE)
     citations = _citation_rows(response.citations)
     payload = compact(
         {
@@ -321,80 +306,3 @@ def shape_pending(job: ResearchJob | BrowseJob, handle: str, *, wait: float, not
         "truncated": False,
         "note": note.format(wait=wait, handle=handle),
     }
-
-
-def _fit(
-    payload: dict[str, Any],
-    items: list[dict[str, Any]],
-    text_keys: tuple[str, ...],
-    *,
-    handle: str,
-    budget: int,
-    shortened: bool = False,
-    extra_note: str = "",
-    main: bool = True,
-) -> dict[str, Any]:
-    """Shrink a shaped payload until it serializes inside ``budget``, and say so if it did.
-
-    ``extra_note`` is appended to the note, and sets one on its own when nothing was cut; it is
-    inside the loop so the budget counts it. ``main`` says whether the items' text is the result's
-    main content, so that cutting it sets ``truncated``; when it is not -- a search result's text,
-    a citation's snippet -- only a cut answer (``shortened``) or a dropped item does.
-
-    Long text goes first: each item gets an equal share of the budget, lowered
-    until the payload fits. Only at :data:`MCP_MIN_FIELD_CHARS` are whole items
-    dropped, from the end -- the least useful place to cut a ranked list. The
-    last item is never dropped: a result listing nothing tells the reader less
-    than a heavily cut one, so it is squeezed further instead.
-    """
-    share = max(MCP_MIN_FIELD_CHARS, budget // max(len(items), 1))
-    dropped, total = 0, len(items)
-    while True:
-        shortened = (any([_shorten(item, text_keys, share) for item in items]) and main) or shortened  # cut every item
-        payload["handle"] = handle
-        payload["truncated"] = shortened or dropped > 0
-        note = ""
-        if payload["truncated"]:
-            dropped_note = MCP_MSG_DROPPED.format(dropped=dropped, total=total) if dropped else ""
-            note = MCP_MSG_TRUNCATED.format(marker=MCP_TRUNCATION_MARKER, dropped=dropped_note, handle=handle)
-        note = (note + extra_note).strip()
-        if note:
-            payload["note"] = note
-
-        overflow = len(render(payload)) - budget
-        if overflow <= 0:
-            return payload
-        if len(items) > 1 and share > MCP_MIN_FIELD_CHARS:
-            # Spread the overflow over the items; the marker each cut adds back counts too.
-            share = max(MCP_MIN_FIELD_CHARS, share - -(-overflow // len(items)) - len(MCP_TRUNCATION_MARKER))
-        elif len(items) > 1:
-            items.pop()
-            dropped += 1
-        # The marker is added back by the cut, so its own length has to come out
-        # of the request or a shrink that small makes the text no shorter.
-        elif not any(
-            _shorten(item, text_keys, _room(item, text_keys) - overflow - len(MCP_TRUNCATION_MARKER)) for item in items
-        ):
-            # Nothing left to give: what remains is the shape itself, which is
-            # worth more than staying under a self-imposed cap.
-            return payload
-        else:
-            shortened = shortened or main
-
-
-def _shorten(item: dict[str, Any], text_keys: tuple[str, ...], limit: int) -> bool:
-    """Cut every text field of one item to ``limit``. ``True`` if anything was actually cut."""
-    cut = False
-    for key in text_keys:
-        text = item.get(key)
-        if text is None:
-            # Absent stays absent: an empty string would claim the backend sent one.
-            continue
-        item[key] = truncate(text, max(limit, 0))
-        cut = cut or item[key] != text
-    return cut
-
-
-def _room(item: dict[str, Any], text_keys: tuple[str, ...]) -> int:
-    """How long this item's longest text field is, which is what a further cut has to work with."""
-    return max((len(item.get(key) or "") for key in text_keys), default=0)

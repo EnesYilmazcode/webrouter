@@ -115,8 +115,8 @@ def test_a_url_with_no_category_is_grouped_as_uncategorized(extract_scan: Module
 def test_the_recommended_auto_order_ranks_on_pages_with_text_and_says_which_the_run_tells_apart(
     extract_scan: ModuleType,
 ) -> None:
-    """A suggestion, opt-in: backends by pages with text over every URL; `auto`, `max` and a silent backend left out."""
-    counts = {"best": 40, "close": 38, "far": 20, "auto": 40, "max": 40, "silent": 0}
+    """Generic-page recommendations omit delegating, URL-specific and silent backends."""
+    counts = {"best": 40, "close": 38, "far": 20, "auto": 40, "max": 40, "youtube-captions": 40, "silent": 0}
     rows = []
     for provider, hits in counts.items():
         for i in range(40):

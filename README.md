@@ -21,6 +21,8 @@ One typed interface for search, extract, answer, research, live data and browser
   <a href="https://docs.webrouter.net/quickstart">Quickstart</a> ·
   <a href="https://docs.webrouter.net/providers">Providers</a> ·
   <a href="https://github.com/Nimbleway/webrouter/tree/main/examples">Examples</a> ·
+  <a href="https://webench.net">WebBench</a> ·
+  <a href="https://webrouter.net">Website</a> ·
   <a href="https://discord.gg/MGztFWSjZh">Discord</a>
 </p>
 
@@ -51,7 +53,8 @@ print(results.provider, [doc.url for doc in pages.documents])
   under looser constraints than you asked for.
 - **Routing based on published benchmarks.** `auto` tries the providers you hold keys for in the
   order committed benchmark results rank them, and falls back on an error or an
-  empty answer. `response.provider` always says who answered.
+  empty answer. `response.provider` always says who answered. Compare the
+  providers yourself on [WebBench](https://webench.net).
 - **Cost control.** Search, extract, answer, research and browse responses say
   how long they took and, where the backend's price is known, what they cost. Cap
   a call or a whole session in dollars and seconds, try the free backends
@@ -68,21 +71,22 @@ print(results.provider, [doc.url for doc in pages.documents])
 ## Install
 
 ```bash
-pip install "webrouter[all]"     # or: uv add "webrouter[all]"
+pip install webrouter     # or: uv add webrouter
 ```
 
 Or try the command line with no install and no key:
 
 ```bash
-uvx --from "webrouter[search,extract]" webrouter search "rust async runtimes" -n 5
+uvx --from webrouter webrouter search "rust async runtimes" -n 5
 ```
 
-Python 3.11 or later. Extras per method (`search`, `extract`, `research`,
-`answer`, `browser`, `mcp`, ...) keep the install small; see the
+Python 3.11 or later. The base install runs search and extract with no key.
+Extras add the rest: `browser`, `mcp`, `aws`, or `all` for every one; see the
 [Quickstart](https://docs.webrouter.net/quickstart).
 
 Keys are read from the environment. Copy [`.env.example`](https://github.com/Nimbleway/webrouter/blob/main/.env.example), which
-names every variable and where to get it, and fill in the ones you hold.
+names every variable and where to get it, and fill in the ones you hold. To pass them in code instead, and never
+from the environment, see [keys from code only](https://docs.webrouter.net/configuration#keys-from-code-only).
 
 ## Methods
 
@@ -113,8 +117,8 @@ Every method has an async twin on `AsyncWebRouter`.
 
 | Method | Providers |
 | --- | --- |
-| Search | Nimble, Tavily, Exa, Brave, Perplexity, Parallel, Linkup, You.com, WebIQ, Keenable, DeepSeek, AWS AgentCore, Valyu, Seltz, Octen, Keirolabs, SpecStream, plus the keyless You.com, Exa and Parallel MCP endpoints |
-| Extract | Nimble, Tavily, Firecrawl, Exa, Linkup, Oxylabs, Bright Data, Jina Reader, WebIQ, Keenable, DeepSeek, Browserbase, SpecStream, plus LiteParse and LlamaParse for documents |
+| Search | Nimble, Tavily, Exa, Brave, Context.dev, Perplexity, Parallel, Linkup, You.com, WebIQ, Keenable, DeepSeek, AWS AgentCore, Valyu, Seltz, Octen, Keirolabs, SpecStream, Firecrawl, Apify, plus the keyless You.com, Exa and Parallel MCP endpoints |
+| Extract | Nimble, Tavily, Firecrawl, Exa, Linkup, Oxylabs, Bright Data, Jina Reader, WebIQ, Keenable, DeepSeek, Browserbase, SpecStream, Apify, plus Obscura run on your machine, and LiteParse and LlamaParse for documents |
 | Answer | Perplexity, You.com, Linkup, Parallel, Exa, Brave |
 | Research | Nimble, Parallel, Perplexity, Linkup, You.com |
 | Live data | Nimble, Apify, Bright Data, Oxylabs |
@@ -175,7 +179,7 @@ prices.estimate("tavily", "search")  # 0.008: list price of one request
 
 Every response carries `cost_usd`: the backend's own figure where it states
 one (`cost_source="reported"`), `0` for a call on a backend's keyless tier
-(`cost_source="keyless"`), else an estimate. The default `data-driven` router orders measured search candidates in `plan()`,
+(`cost_source="keyless"`), else an estimate. The `data-driven` router, when attached, orders measured search candidates in `plan()`,
 `run()` and MCP `web_run`. When no router orders the backends, a cost cap makes
 `auto` try the cheaper of the backends that score alike first.
 
@@ -190,6 +194,11 @@ experimental router can also pick the method and provider for each prompt, and
 hosts. See [Smart routing](https://docs.webrouter.net/smart-routing).
 
 ## Use it from an agent
+
+**Let your agent set it up.** Paste one prompt into Claude Code, Codex, Cursor
+or any agent with a shell: it installs WebRouter, runs a real search and page
+read with no key, and reports which provider answered and what it cost. See
+[Onboard your agent](https://docs.webrouter.net/onboard-your-agent).
 
 **MCP server.** Every method as a tool, running on your machine with your keys:
 

@@ -3,7 +3,7 @@
 With a budget that caps cost, a call on ``auto`` tries its members in this
 order rather than the static one, unless a router ranks that method's backends
 itself: with no router asked, and on a plan whose router picks the method
-alone, as the default ``data-driven`` does (the candidates carry it for
+alone (the candidates carry it for
 :mod:`.decide`). The rule is the one
 ``make chains`` ranks the static order by (``data/chains.json``): best
 measured accuracy first, and the members within the method's noise floor of
@@ -28,6 +28,7 @@ from collections.abc import Collection, Sequence
 from typing import Any
 
 from web_router._chains import chains
+from web_router._environment import environment
 from web_router.constants import PROVIDER_AUTO
 from web_router.constants_budget import ACCURACY_TOLERANCE
 from web_router.providers._chain import _configured_in, _default_chain
@@ -94,4 +95,5 @@ def _runs_default(chain: Any) -> bool:
     members, resolved = getattr(chain, "_members_config", None), getattr(chain, "_chain", None)
     if default is None or members is None or resolved is None:
         return False
-    return list(resolved) == list(_default_chain(default, _configured_in(members)))  # as construction calls it
+    with environment(getattr(chain, "reads_environment", True)):  # the environment it was built reading, or not
+        return list(resolved) == list(_default_chain(default, _configured_in(members)))  # as construction calls it

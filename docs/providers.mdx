@@ -18,14 +18,15 @@ used here for identification only.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [AWS AgentCore](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-target-connector-web-search-tool.html) | ✓ |  |  |  |  |  |  |
 | [Anchor](https://anchorbrowser.io) |  |  |  |  |  | ✓ |  |
-| [Apify](https://apify.com) |  |  | ✓ |  |  |  |  |
+| [Apify](https://apify.com) | ✓ | ✓ | ✓ |  |  |  |  |
 | [Brave](https://brave.com/search/api/) | ✓ |  |  | ✓ |  |  |  |
 | [Bright Data](https://brightdata.com) |  | ✓ | ✓ |  |  |  |  |
 | [Browser Use](https://browser-use.com) |  |  |  |  |  |  | ✓ |
 | [Browserbase](https://www.browserbase.com) |  | ✓ |  |  |  | ✓ | ✓ |
+| [Context.dev](https://context.dev) | ✓ |  |  |  |  |  |  |
 | [DeepSeek](https://api-docs.deepseek.com) | ✓ | ✓ |  |  |  |  |  |
 | [Exa](https://exa.ai) | ✓ keyless | ✓ |  | ✓ |  |  |  |
-| [Firecrawl](https://firecrawl.dev) |  | ✓ keyless |  |  |  |  |  |
+| [Firecrawl](https://firecrawl.dev) | ✓ | ✓ keyless |  |  |  |  |  |
 | [Hyperbrowser](https://hyperbrowser.ai) |  |  |  |  |  | ✓ |  |
 | [Jina Reader](https://jina.ai/reader) |  | ✓ keyless |  |  |  |  |  |
 | [Keenable](https://docs.keenable.ai) | ✓ keyless | ✓ keyless |  |  |  |  |  |
@@ -37,6 +38,8 @@ used here for identification only.
 | [Local Chromium](https://www.chromium.org) |  |  |  |  |  | ✓ keyless |  |
 | [Merchant](/live-data#a-stores-own-agent-interface-merchant) (a store's own agent interface) |  |  | ✓ keyless |  |  |  |  |
 | [Nimble](https://nimbleway.com) | ✓ keyless | ✓ keyless | ✓ |  | ✓ |  |  |
+| [Obscura](https://github.com/h4ckf0r0day/obscura) |  | ✓ keyless, local |  |  |  |  |  |
+| [YouTube captions](/extract#youtube-captions) |  | ✓ keyless, local |  |  |  |  |  |
 | [Octen](https://docs.octen.ai) | ✓ |  |  |  |  |  |  |
 | [Oxylabs](https://oxylabs.io) |  | ✓ | ✓ |  |  |  |  |
 | [Parallel](https://parallel.ai) | ✓ keyless |  |  | ✓ | ✓ |  |  |
@@ -50,7 +53,7 @@ used here for identification only.
 | [WebIQ](https://webiq.microsoft.ai) | ✓ | ✓ |  |  |  |  |  |
 | [You.com](https://you.com/platform) | ✓ keyless |  |  | ✓ | ✓ |  |  |
 
-**✓** the provider serves this method, with its key ([Configuration](/configuration) names each variable). **keyless** means it also works with no key, rate-limited. `auto` is the default for every method and picks among the providers you can use.
+**✓** the provider serves this method, with its key ([Configuration](/configuration) names each variable). **keyless** means it also works with no key, rate-limited; **local** means it runs on your machine, with no limit but your own. `auto` is the default for every method and picks among the providers you can use.
 
 ## Working with no credentials
 
@@ -79,6 +82,7 @@ and what `response.provider` and `configured_providers()` report back.
 | `Provider.TAVILY` | `tavily` | [Tavily](https://tavily.com) | `tavily-python` | all but `effort` |
 | `Provider.YOU` | `you` | [You.com](https://you.com/platform) | direct HTTP | all but `effort` |
 | `Provider.BRAVE` | `brave` | [Brave](https://brave.com/search/api/) | direct HTTP | all but `effort`; `search_depth` at `lite` only |
+| `Provider.CONTEXT` | `context` | [Context.dev Search](https://docs.context.dev/api-reference/web-scraping/search) | direct HTTP; `CONTEXT_DEV_API_KEY` | `max_results` (at most 100); Highlights by default, or the description if unavailable. `partial` stays in `raw`. |
 | `Provider.EXA` | `exa` | [Exa](https://exa.ai) | direct HTTP | all but `locale` |
 | `Provider.PARALLEL` | `parallel` | [Parallel](https://parallel.ai) | direct HTTP (`/v1/search`, `mode=fast` unless `effort` sets it) | all but `locale`; `search_depth` at `lite` and `fast` |
 | `Provider.PERPLEXITY` | `perplexity` | [Perplexity](https://docs.perplexity.ai) | direct HTTP | all of them; `search_depth` at `lite` and `fast` |
@@ -92,6 +96,8 @@ and what `response.provider` and `configured_providers()` report back.
 | `Provider.OCTEN` | `octen` | [Octen Web Search](https://docs.octen.ai/api-reference/search) | direct HTTP | `max_results` (at most 100), `include_domains`, `exclude_domains`, `locale` (18 languages), `recency`, `search_depth` (`fast`, `deep`, as `full_content`) |
 | `Provider.KEIROLABS` | `keirolabs` | [Keirolabs](https://keirolabs.cloud) lite search | direct HTTP | `max_results`. Titles, links and snippets, billed per search whatever the count |
 | `Provider.SPECSTREAM` | `specstream` | [SpecStream Search](https://specstream.ai/agents.md) | direct HTTP, `GET /v1/web-search` | `max_results` (sent as `num`, at most 100). `passages=true` through `provider_options` puts each page's excerpt in `content` |
+| `Provider.FIRECRAWL` | `firecrawl` | [Firecrawl Search](https://docs.firecrawl.dev/api-reference/endpoint/search) | direct HTTP, `POST /v2/search`; keyless with `allow_keyless=True` | `max_results` (sent as `limit`, at most 100), `search_depth` (`lite`, `deep`: `deep` scrapes each result's page as markdown). The description is often the page's opening markdown |
+| `Provider.APIFY` | `apify` | [Apify Web Search](https://apify.com/apify/web-search) | direct HTTP, `POST /` on the Actor's server interface | `max_results`, `include_domains` and `exclude_domains` (at most 10 each), `country`, `locale`, `recency` (sent as `dateFrom`); `search_depth` `lite` only, a snippet per result. `provider=duckduckgo` and `location` through `provider_options` |
 | `Provider.YOU_MCP` | `you-mcp` | [You.com MCP](https://api.you.com/mcp) | direct HTTP, **no key** | all but `effort` |
 | `Provider.EXA_MCP` | `exa-mcp` | [Exa MCP](https://exa.ai/docs/reference/exa-mcp), its `web_search_advanced_exa` tool | direct HTTP, **no key** | all but `locale` |
 | `Provider.EXA_LITELLM` | `exa-litellm` | [Exa](https://exa.ai) through your [LiteLLM proxy](https://docs.litellm.ai/docs/search) | direct HTTP to the proxy's `/v1/search/exa`, its key (`LITELLM_PROXY_API_KEY`) | as `exa` |
@@ -114,11 +120,11 @@ which ones this environment can use.
 | Pass | Name | Provider | Credentials | Formats |
 | --- | --- | --- | --- | --- |
 | `Provider.NIMBLE` | `nimble` | [Nimble Extract](https://docs.nimbleway.com/api-reference/extract/extract) | `NIMBLE_API_KEY`, or keyless with `allow_keyless=True` (capped per caller per day) | `markdown`, `html` |
-| `Provider.TAVILY` | `tavily` | [Tavily Extract](https://tavily.com) | `TAVILY_API_KEY` *(keyless only through `auto`)* | `markdown`, `text` |
+| `Provider.TAVILY` | `tavily` | [Tavily Extract](https://tavily.com) | `TAVILY_API_KEY`, or keyless with `allow_keyless=True` (rate-limited) | `markdown`, `text` |
 | `Provider.EXA` | `exa` | [Exa Contents](https://exa.ai) | `EXA_API_KEY` | `text` |
 | `Provider.LINKUP` | `linkup` | [Linkup Fetch](https://docs.linkup.so) | `LINKUP_API_KEY` | `markdown`, `html` |
 | `Provider.FIRECRAWL` | `firecrawl` | [Firecrawl Scrape](https://firecrawl.dev) | `FIRECRAWL_API_KEY`, or keyless with `allow_keyless=True` (capped per IP per day) | `markdown`, `html` |
-| `Provider.OXYLABS` | `oxylabs` | [Oxylabs Web Scraper](https://oxylabs.io) | `OXYLABS_USERNAME` + `OXYLABS_PASSWORD` | `markdown`, `html` |
+| `Provider.OXYLABS` | `oxylabs` | [Oxylabs Web Scraper](https://oxylabs.io), or its [Web API](https://developers.oxylabs.io/products/web-api/scrape) | `OXYLABS_USERNAME` + `OXYLABS_PASSWORD`, or `OXYLABS_WEB_API_KEY` | `markdown`, `html` |
 | `Provider.BRIGHTDATA` | `brightdata` | [Bright Data Web Unlocker](https://brightdata.com) | `BRIGHTDATA_API_TOKEN` + `BRIGHTDATA_ZONE` | `markdown`, `html` |
 | `Provider.WEBIQ` | `webiq` | [WebIQ Browse](https://api.microsoft.ai) (Microsoft AI) — pages in WebIQ's own index | `WEBIQ_API_KEY` | `markdown`, `text` |
 | `Provider.KEENABLE` | `keenable` | [Keenable Fetch](https://docs.keenable.ai/api-reference/fetch) | `KEENABLE_API_KEY`, or keyless with `allow_keyless=True` (rate-limited per IP) | `markdown` |
@@ -126,14 +132,18 @@ which ones this environment can use.
 | `Provider.JINA` | `jina` | [Jina Reader](https://jina.ai/reader) | **none** (`JINA_API_KEY` raises the rate limit) | `markdown`, `html`, `text` |
 | `Provider.LITEPARSE` | `liteparse` | [LiteParse](https://github.com/run-llama/liteparse) — downloads a document and parses it on your machine; PDFs alone, Office files with LibreOffice installed | **none** | `markdown`, `text` |
 | `Provider.LLAMAPARSE` | `llamaparse` | [LlamaParse](https://www.llamaindex.ai/llamaparse) — a LlamaCloud parse job on its `cost_effective` tier (`provider_options={"tier": ...}` for another); opt-in as `auto`'s document parser | `LLAMA_CLOUD_API_KEY` | `markdown`, `text` |
+| `Provider.OBSCURA` | `obscura` | [Obscura](https://github.com/h4ckf0r0day/obscura) — a headless browser run on your machine, so a page's scripts run before it is read; opt-in, in no `auto` chain | **none**: the `obscura` binary on `PATH`, or `OBSCURA_PATH` | `markdown`, `html`, `text` |
+| `Provider.YOUTUBE_CAPTIONS` | `youtube-captions` | [YouTube captions](/extract#youtube-captions), opt-in | **none**: yt-dlp on `PATH` | `text` |
 | `Provider.BROWSERBASE` | `browserbase` | [Browserbase Fetch](https://docs.browserbase.com/features/fetch) — a plain fetch, never a rendered page; the one backend that maps `profile` | `BROWSERBASE_API_KEY` | `markdown`, `html` |
 | `Provider.SPECSTREAM` | `specstream` | [SpecStream Extract](https://specstream.ai/agents.md) | `SPECSTREAM_API_KEY` | `markdown`, `text` |
-| `Provider.AUTO` *(default)* | `auto` | — | the original backends you hold a key for, then the keyless ones, then Linkup, Exa, WebIQ, Keenable, DeepSeek, Browserbase and SpecStream | `markdown` *(default)*, `html`, `text`, each routed to a member that returns it; `profile` routed to one that maps it |
+| `Provider.APIFY` | `apify` | [Apify Web Fetch](https://apify.com/apify/web-fetch) | `APIFY_TOKEN` | `markdown` *(default)*, `html`, `text` |
+| `Provider.AUTO` *(default)* | `auto` | — | the original backends you hold a key for, then the keyless ones, then Linkup, Exa, WebIQ, Keenable, DeepSeek, Browserbase, SpecStream and Apify | `markdown` *(default)*, `html`, `text`, each routed to a member that returns it; `profile` routed to one that maps it |
 | `Provider.MAX` | `max` |  | the same members as `auto`, **all at once**; the first document back wins, and every fetch started is paid for -- see [The fastest answer any backend can give](/extract#the-fastest-answer-any-backend-can-give-max) | as `auto` |
 
 Two need more than a key. Oxylabs authenticates with the username and password
 created under Web Scraper API in its dashboard — not the ones you sign in with —
-and Bright Data needs the zone that routes the request beside its token. Neither
+or with a Web API key alone (`OXYLABS_WEB_API_KEY`, `web_api_key` in
+`provider_config`); with both, the Web Scraper API serves. Bright Data needs the zone that routes the request beside its token. Neither
 has a default worth guessing, so a missing one is an error naming the variable
 to set.
 
@@ -261,8 +271,8 @@ Every backend you hold a key for is a candidate, in a fixed order:
 
 | Method | Keyed members, in order | Then keyless | Then members added since, with a key |
 | --- | --- | --- | --- |
-| `search` | Perplexity, Nimble, WebIQ, Linkup, Tavily, Exa, Parallel, Brave, You.com | Nimble keyless, Tavily keyless, You.com MCP, Exa MCP, Parallel MCP, Keenable keyless | Keenable, DeepSeek, AgentCore, Exa LiteLLM, Tavily LiteLLM, Parallel LiteLLM, Valyu, Seltz, Octen, Keirolabs, SpecStream |
-| `extract` | Nimble, Tavily, Firecrawl, Oxylabs, Bright Data | Nimble keyless, Tavily keyless, Jina Reader, Firecrawl keyless, Keenable keyless | Linkup, Exa, WebIQ, Keenable, DeepSeek, Browserbase, SpecStream |
+| `search` | Perplexity, Nimble, WebIQ, Linkup, Tavily, Exa, Parallel, Brave, You.com | Nimble keyless, Tavily keyless, You.com MCP, Exa MCP, Parallel MCP, Keenable keyless | Keenable, DeepSeek, AgentCore, Exa LiteLLM, Tavily LiteLLM, Parallel LiteLLM, Valyu, Seltz, Octen, Keirolabs, SpecStream, Firecrawl, Apify, Context.dev |
+| `extract` | Nimble, Tavily, Firecrawl, Oxylabs, Bright Data | Nimble keyless, Tavily keyless, Jina Reader, Firecrawl keyless, Keenable keyless | Linkup, Exa, WebIQ, Keenable, DeepSeek, Browserbase, SpecStream, Apify |
 | `research` | Nimble, Parallel, Perplexity, Linkup, You.com | nothing — every run bills | — |
 
 Search's keyed order is generated, not hand-written: `make chains` ranks the
@@ -271,8 +281,8 @@ accuracy to tell apart are ordered by cost, then speed.
 [`benchmarks/providers/`](https://github.com/Nimbleway/webrouter/blob/main/benchmarks/providers/README.md#the-default-auto-orders-make-chains)
 explains the method, and how close the top backends are. Every
 key you hold comes before the free tier — so a key you hold only for research,
-Perplexity's say, serves your plain searches too. Keenable, DeepSeek, AgentCore, Valyu, Seltz, Octen, Keirolabs and SpecStream have
-no rows in those results, so they come after the keyless tier until a scan places them: with a gateway set up, a plain
+Perplexity's say, serves your plain searches too. Keenable, DeepSeek, AgentCore, Valyu, Seltz, Octen, Keirolabs, SpecStream,
+Firecrawl and Apify have no rows in those results, so they come after the keyless tier until a scan places them: with a gateway set up, a plain
 `WebRouter().search()` is still served by a keyless member first, so name `Provider.AGENTCORE` to reach it. For extract, the backends that
 joined later come after the keyless tier, so holding one more key never moves a
 call that was already being served. Research has no free tier, so Linkup and then
@@ -316,9 +326,9 @@ That switch is the library's only; the MCP server always falls through.
 
 For `extract` the same goes for the format, which every backend, `auto`
 included, **pins** to `markdown` when you name none, rather than each applying
-its vendor's own default. `html` passes over Tavily and Exa, and `text` goes to
-Tavily, Exa or Jina Reader. A format is never relabelled: a member that cannot return it is
-not asked.
+its vendor's own default. `html` passes over Tavily, Exa, Keenable, WebIQ, DeepSeek and
+SpecStream, and `text` goes to Tavily, Exa, Jina Reader, WebIQ or SpecStream. A format is
+never relabelled: a member that cannot return it is not asked.
 
 A URL whose path ends in `.pdf`, `.docx`, `.doc`, `.pptx`, `.ppt`, `.xlsx` or `.xls` goes to
 LiteParse before the chain, and on to the chain only when LiteParse cannot read it. A web
@@ -352,7 +362,8 @@ router = WebRouter(
 Each member is a name, or `(name, kwargs)` for one that needs its own settings.
 A member is built with its own `provider_config` entry, the chain's kwargs laid
 over it, so a key passed in code reaches it through `auto` exactly as it does by
-name. One backend first and another when it fails is a chain of two:
+name (and is its only key on a router built with
+[`use_environment=False`](/configuration#keys-from-code-only)). One backend first and another when it fails is a chain of two:
 
 ```python
 router = WebRouter(
