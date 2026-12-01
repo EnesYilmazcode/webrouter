@@ -105,4 +105,4 @@ def test_under_auto_the_refused_document_goes_down_the_chain(fake_extract_provid
         auto.close()
 
     assert seen == []
-    assert (response.provider, response.documents[0].content) == ("fake", "hello")
+    assert (response.provider, response.documents[0].content) == ("fake", "hello " * 16)

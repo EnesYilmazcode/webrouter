@@ -59,7 +59,7 @@ def _calls(auto: AutoExtractProvider) -> tuple[list[list[str]], list[list[str]]]
 def test_a_document_url_is_parsed_and_a_page_goes_down_the_chain(router: AutoExtractProvider) -> None:
     response = router.extract(ExtractRequest(urls=[PDF, PAGE]))
 
-    assert [(d.url, d.content) for d in response.documents] == [(PDF, "parsed"), (PAGE, "hello")]
+    assert [(d.url, d.content) for d in response.documents] == [(PDF, "parsed"), (PAGE, "hello " * 16)]
     assert response.provider == "fake-parser"
     assert _calls(router) == ([[PDF]], [[PAGE]])
 
@@ -67,7 +67,7 @@ def test_a_document_url_is_parsed_and_a_page_goes_down_the_chain(router: AutoExt
 def test_the_async_path_routes_the_same_way(router: AutoExtractProvider) -> None:
     response = asyncio.run(router.aextract(ExtractRequest(urls=[PDF, PAGE])))
 
-    assert [(d.url, d.content) for d in response.documents] == [(PDF, "parsed"), (PAGE, "hello")]
+    assert [(d.url, d.content) for d in response.documents] == [(PDF, "parsed"), (PAGE, "hello " * 16)]
     assert _calls(router) == ([[PDF]], [[PAGE]])
 
 
@@ -78,7 +78,7 @@ def test_a_document_the_parser_cannot_read_falls_back_to_the_chain(router: AutoE
     finally:
         FakeParser.content = "parsed"
 
-    assert [(d.url, d.content) for d in response.documents] == [(PDF, "hello")]
+    assert [(d.url, d.content) for d in response.documents] == [(PDF, "hello " * 16)]
     assert response.provider == "fake"
     assert _calls(router) == ([[PDF]], [[PDF]])
 
@@ -90,7 +90,7 @@ def test_a_blank_parse_falls_back_to_the_chain(router: AutoExtractProvider) -> N
     finally:
         FakeParser.content = "parsed"
 
-    assert [(d.url, d.content) for d in response.documents] == [(PDF, "hello")]
+    assert [(d.url, d.content) for d in response.documents] == [(PDF, "hello " * 16)]
     assert _calls(router) == ([[PDF]], [[PDF]])
 
 
@@ -170,5 +170,5 @@ def test_a_hook_that_refuses_the_parser_sends_documents_down_the_chain(router: A
         response = router.extract(ExtractRequest(urls=[PDF]))
 
     assert asked[0] == "fake-parser"
-    assert response.documents[0].content == "hello"
+    assert response.documents[0].content == "hello " * 16
     assert _calls(router) == ([], [[PDF]])

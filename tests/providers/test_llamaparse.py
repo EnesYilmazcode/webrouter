@@ -180,7 +180,7 @@ def test_auto_sends_documents_to_llamaparse_when_it_is_the_parser(fake_extract_p
         auto.close()
 
     assert response.provider == "llamaparse"
-    assert [d.content for d in response.documents] == ["markdown_full of the report", "hello"]
+    assert [d.content for d in response.documents] == ["markdown_full of the report", "hello " * 16]
     assert isinstance(chain, FakeExtractProvider) and chain.calls == [["https://example.com/about"]]
 
 
